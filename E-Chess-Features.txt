@@ -1,0 +1,137 @@
+E-CHESS | FEATURE IDEAS AND BUILD ROADMAP
+==========================================
+
+THE IDEA
+E-Chess is a training app for getting better at ordinary chess and a
+playground for exploring chess variants. Keep those two modes separate.
+In Training, every exercise should help a player recognize a pattern or
+make a better decision in their next real game. In Lab, a player can
+change the rules and discover what breaks.
+
+SIGNATURE FEATURE: THE REMATCH QUEUE
+-----------------------------------
+Import a completed game or paste its PGN (a chess game record). Pick
+three positions worth revisiting, not every move the engine dislikes.
+Replay each position from your side with the answer hidden. Make a move
+and indicate what you thought your opponent would do. Show their best
+reply and why it matters when you commit.
+
+Tag the underlying mistake: missed threat, bad exchange, forgotten
+opening plan, or endgame conversion. Revisit the original position
+later, then test the same idea in a different position. Example: after
+missing a knight fork, solve one from your own game and one with the
+same pattern disguised by a different pawn structure. Score those two
+attempts separately so memorizing an answer doesn't look like progress.
+
+TRAINING MODES
+--------------
+
+1. Tactics: Find the Threat
+  Teach defense as well as attack. Before choosing a move, mark what
+  the opponent threatens. Some positions have no winning tactic:
+  include quiet moves, defensive resources, and safe trades so players
+  can't solve everything by assuming there's a sacrifice.
+  Feedback: Show the opponent's best reply to the move you actually
+  tried, then reveal the line. Test 'found the idea' and 'calculated
+  the full line' separately. Offer hints in layers, not all at once.
+
+2. Openings: Explain the Plan
+  Teach what each side wants, which pawn breaks make sense, where the
+  pieces belong, and what signals that the usual plan no longer works.
+  On the board, show only the arrows relevant to the current decision.
+  Add 'What if they play this instead?' so the student can test a
+  plausible alternative, not just memorize the main line. Save a
+  short sentence in the player's words at each important branch.
+  Seed the first repertoire with the Vienna as White and Caro-Kann
+  as Black. Include short drills at the first unfamiliar position,
+  and play out the resulting middlegame rather than ending at move 10.
+
+3. Endgames: Convert or Hold
+  Start from a curated position with a goal: promote the pawn, force
+  mate, defend a draw, or keep the stronger side from making progress.
+  Play both colors. A King and pawn drill can show two nearly identical
+  positions where moving a king one square changes the result. Use
+  verified solutions for the starter set, and tablebases for eligible
+  positions later. Accept equivalent winning or drawing moves; don't
+  mark a sound move wrong just because it's not the fastest.
+
+4. Engine Sparring: Start Where the Game Gets Interesting
+  Resume any opening, endgame, or imported position against an engine.
+  Pick a short goal such as 'hold for 12 moves' or a concrete outcome
+  such as 'promote the passed pawn.' Hide the evaluation while playing.
+  After the session, show one turning point and let the player rewind
+  to try a different plan. Use engine suggestions for offline training
+  or completed games, never for assistance in a live online match.
+
+5. History Lab: Guess the Move, Then See the Game
+  Turn a sourced historical game into three short decision points.
+  Hide the names and result on the first pass. Let the player choose
+  what they would do, then reveal the played move, its practical idea,
+  and viable alternatives. Clearly distinguish the actual game from
+  modern engine analysis. A historical decision is not automatically
+  best. Start with a curated chapter such as the Opera Game, where
+  each position teaches development, initiative, or king safety.
+  Store player names, date when verified, source, and attribution.
+  Use game records and annotations you have rights to redistribute.
+
+VARIANT LAB
+-----------
+
+6. Piece Forge
+  Define pieces by combining movement rules, then preview their legal
+  moves on an empty board. Starter ideas:
+    • Courier: slides up to two squares diagonally, without jumping.
+    • Tower Knight: can move like a rook or jump like a knight.
+  Start with a single change per challenge. Compare a standard tactic
+  with its variant equivalent: can you still fork the king and queen
+  when a custom piece defends the landing square? Later, build a puzzle
+  editor that lets players share positions and their exact rules.
+
+7. Board Forge
+  Try a 6x6 mini-board for quick calculation or a 10x8 board for more
+  room to explore piece combinations. Give every variant a clear
+  starting setup and written rules for promotion, castling, pawn
+  movement, check and stalemate. Test legal moves and check detection
+  before offering a full game. Don't feed a custom board to the
+  standard engine. Begin with local two-player and curated puzzles;
+  only add a variant-capable opponent once the rules are reliable.
+  Keep all variant scores out of the standard chess skill dashboard.
+
+PROGRESS: WHAT TO PRACTICE TODAY
+-------------------------------
+A 10-minute session: two positions from the Rematch Queue, two new
+positions testing the same weakness, and one opening or endgame from
+your repertoire. Track first-attempt accuracy, hint use, and practice
+volume. Separate repeated positions from unseen ones. Say '3 of 5 new
+forks solved' instead of claiming mastery based on five games or drills.
+Start without a fake Elo estimate.
+
+BUILD ORDER
+-----------
+MVP:
+  • One reusable interactive 8x8 board and standard legal-move handling.
+  • Three small packs: tactical patterns, Vienna/Caro-Kann decisions,
+    and basic pawn/rook endgames. Include test positions with more
+    than one accepted move.
+  • A local Rematch Queue: paste a finished PGN, step through moves,
+    and bookmark any position as a drill. Save progress locally.
+  • A small sourced history sample using the same board and puzzle UI.
+
+NEXT:
+  • Add engine play and optional after-game review. Offer candidate
+    turning points, but let the player decide what belongs in the queue.
+  • Expand plan-based openings and goal-based endgames. Add scheduled
+    review and better scoring after the exercise formats are proven.
+
+LATER:
+  • Ship Piece Forge as a separate sandbox. Add Board Forge once
+    variable dimensions and custom move rules are covered by tests.
+  • Defer accounts, online multiplayer, social feeds, custom engines,
+    and large opening databases until the training loop is useful.
+
+DEMO TO BUILD FIRST
+-------------------
+Import a finished game -> pick a missed tactic -> replay it without
+the answer -> see the opponent's reply -> solve a new position that
+tests the same idea. This is the distinction between E-Chess and an
+analysis board: the mistake becomes something you can practice.
