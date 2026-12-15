@@ -1,0 +1,16 @@
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#121918;color:#edf5ee}
+*{box-sizing:border-box}main{max-width:1000px;margin:auto;padding:32px 20px 42px}
+header{margin-bottom:24px}.brand{letter-spacing:.19em;font-weight:700;color:#a4e2b5;font-size:.78rem}
+h1{font-size:clamp(2rem,6vw,3.5rem);line-height:1.1;margin:6px 0}h2{font-size:1.25rem;margin:0 0 12px}p{margin:10px 0}
+.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(270px,1fr);gap:22px;align-items:start}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;border:2px solid #c7d4bf;border-radius:8px;overflow:hidden}
+.sq{border:0;border-radius:0;padding:0;position:relative;font:clamp(19px,6vw,49px)/1 'DejaVu Sans','Segoe UI Symbol',serif;display:grid;place-items:center;aspect-ratio:1}
+.sq.light{background:#e1e6cb}.sq.dark{background:#83a084}.sq.recent{box-shadow:inset 0 0 0 3px #f7d655}.sq.chosen{box-shadow:inset 0 0 0 4px #2873d6}
+.sq:disabled{opacity:1}.sq:focus-visible{outline:3px solid #184593;outline-offset:-4px;z-index:1}
+.piece{color:#161d1b}.piece.white{color:#fff;text-shadow:0 1px 2px #111,0 -1px 1px #111}.coord{position:absolute;font:600 clamp(8px,1.4vw,12px)/1 system-ui;color:#172822}.rank{top:3px;left:3px}.file{bottom:3px;right:3px}
+.side{background:#1d2825;padding:20px;border:1px solid #40564e;border-radius:10px}
+form,.actions{display:flex;gap:10px;align-items:end;flex-wrap:wrap}label{display:grid;gap:3px;font-size:.86rem}
+button,select,input{font:inherit;border-radius:6px;border:1px solid #739286;padding:7px 10px;background:#15211f;color:#edf5ee}
+button{cursor:pointer}button:disabled,input:disabled{cursor:default;opacity:.55}a{color:#aff3c3}
+input{width:165px}#status{min-height:3em}#move-form{margin-bottom:10px}.actions{margin-top:15px}.muted{color:#b3c8bf;font-size:.89rem}
+@media(max-width:670px){.layout{grid-template-columns:1fr}main{max-width:530px;padding:17px 12px 24px}.sq{font-size:clamp(19px,8vw,49px)}}

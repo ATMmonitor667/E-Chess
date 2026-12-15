@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "chess.js": "1.4.0"
+  },
+  "name": "e-chess",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "private": true
+}

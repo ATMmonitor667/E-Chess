@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E-Chess | Tactics</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="brand">E-CHESS / TRAIN</span><h1>Tactics room</h1><p>Find the best move, then calculate the reply.</p></header>
+    <div class="layout">
+      <section aria-label="Puzzle board">
+        <div id="board" class="board" aria-label="Chessboard"></div>
+      </section>
+      <section class="side" aria-label="Training controls">
+        <h2>Build a session</h2>
+        <form id="filters">
+          <label>Theme<select id="theme">
+            <option value="middlegame">Middlegame</option><option value="fork">Forks</option><option value="pin">Pins</option>
+            <option value="deflection">Deflection</option><option value="defensiveMove">Defense</option>
+            <option value="endgame">Endgame</option><option value="long">Long lines</option>
+            <option value="veryLong">Very long lines</option><option value="mix">Mixed</option>
+          </select></label>
+          <label>Difficulty<select id="difficulty">
+            <option value="easiest">Easiest</option><option value="easier">Easier</option><option value="normal">Normal</option>
+            <option value="harder" selected>Harder</option><option value="hardest">Hardest</option>
+          </select></label>
+          <button type="submit" id="load">Load puzzles</button>
+        </form>
+        <p id="details" class="muted"></p>
+        <p id="status" role="status" aria-live="polite">Load a session to start solving.</p>
+        <form id="move-form">
+          <label>Enter a move<input id="move" placeholder="e.g. Nf3 or e2e4" disabled autocomplete="off" spellcheck="false"></label>
+          <button id="play" type="submit" disabled>Play</button>
+        </form>
+        <label>Promote to<select id="promotion"><option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select></label>
+        <div class="actions"><button id="next" disabled>Next puzzle</button><a id="source" href="https://lichess.org/training" target="_blank" rel="noopener noreferrer">Source: Lichess</a></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
