@@ -7,6 +7,12 @@ const assets = new Map([
   ['/', ['public/index.html', 'text/html']],
   ['/app.js', ['public/app.js', 'text/javascript']],
   ['/style.css', ['public/style.css', 'text/css']],
+  ['/lab', ['public/lab/index.html', 'text/html']],
+  ['/lab/app.js', ['public/lab/app.js', 'text/javascript']],
+  ['/lab/engine.js', ['public/lab/engine.js', 'text/javascript']],
+  ['/lab/worker.js', ['public/lab/worker.js', 'text/javascript']],
+  ['/lab/puzzles.js', ['public/lab/puzzles.js', 'text/javascript']],
+  ['/lab/lab.css', ['public/lab/lab.css', 'text/css']],
   ['/chess.js', ['node_modules/chess.js/dist/esm/chess.js', 'text/javascript']],
 ]);
 
