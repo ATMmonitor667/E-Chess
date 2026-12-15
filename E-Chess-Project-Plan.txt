@@ -1,0 +1,288 @@
+E-CHESS PROJECT PLAN
+====================
+Research checked: December 15, 2026
+Status: product and engineering blueprint, not a shipped application.
+Companion: E-Chess-Features.txt contains the earlier feature brainstorm.
+
+1. THE PRODUCT
+--------------
+E-Chess is a training room for club and tournament players who can spot
+tactical motifs but want to calculate deeper, defend accurately, and
+remember what to do after their opening book ends. It has two clearly
+separated areas:
+
+  TRAIN: Calculate, Middlegame, Engine Sparring, Repertoire, Rematch Queue.
+  LAB: Rules-changing variants, custom pieces, and oversized boards.
+
+The first screen should offer "Today's training," "Prepare a repertoire,"
+and "Review a finished game." Put the board on the left, the task on the
+right, and hide engine evaluations until the user commits or ends play.
+Prioritize keyboard/SAN input, mobile board controls, high-contrast
+highlights, and optional text descriptions of positions and moves.
+
+Signature loop: find a mistake in one of your own games; replay the
+position without seeing the answer; identify the opponent's strongest
+reply; then solve an unseen position that tests the same weakness.
+That last step measures transfer rather than memorization.
+
+2. CALCULATION AND MIDDLEGAME TRAINING
+-------------------------------------
+A. Calculate before moving
+   1. Show a position and whose turn it is. Do not disclose the motif.
+   2. Ask for two plausible candidates and a prediction of the opponent's
+      strongest reply to the chosen move. Let the user mark threats.
+   3. Enter a 3-7 ply main line via SAN or a board-entry preview, then lock
+      it. Offer an optional visualization mode that does not move pieces
+      on the displayed board. Start with 3 plies, then increase by skill.
+   4. Ask for the endpoint evaluation: winning, better, equal, worse,
+      or losing; optionally record the reason.
+   5. Reveal the first important divergence and show the refutation of the
+      line the player actually chose. Do not equate the engine's deepest
+      PV with the only defensible line. Replay from the divergence.
+
+B. Train decisions, not just winning combinations
+   Mix forcing combinations, quiet defenses, zwischenzugs, exchange
+   decisions, counterplay, and positions with no winning tactic. Build
+   attack/defense pairs and disguised motif pairs. Use completed games
+   for quiet positions; a puzzle dump alone is mostly tactical examples.
+   Organize structure packs around isolated queen's pawn, hanging pawns,
+   locked centers and opposite-side castling. For each, show a model game,
+   a common mistake, and a fresh position where the plan must be adapted.
+
+C. Scoring and review
+   Show first-move accuracy, strongest-reply accuracy, depth reached
+   before the first meaningful error, endpoint judgment, and hints used.
+   Keep first attempts and repeats separate; no converted "chess Elo."
+   Start with an adaptive band around 1900-2200 puzzle rating for the
+   first diagnostic; move it based on results, not the player's online
+   game rating. Add 2200-2600 and 2600+ challenge sets as optional packs.
+   Offer at most a few rematches per game. Schedule failed lines for
+   1, 3, 7 and 14 days initially, and retest with new positions weekly.
+
+3. HARD PUZZLE DATA: LICHESS
+---------------------------
+Primary source: Lichess's downloadable CC0 puzzle CSV compressed with
+Zstandard. Use a repeatable offline importer, not thousands of live API
+calls. Pin the download date and SHA-256. Stream the CSV into a prepared
+SQLite database for single-user development; migrate to Postgres only
+when accounts/shared content justify it. Do not commit the full dump.
+
+Useful fields: PuzzleId, FEN, Moves, Rating, RatingDeviation, Popularity,
+NbPlays, Themes, source GameUrl, and optional OpeningTags. Filter by
+rating band, motif, and rating confidence; use popularity and play
+count as soft quality signals so rare hard puzzles are not discarded.
+Tags are for assignment and post-attempt teaching, not pre-solve spoilers.
+
+Critical import detail: the FEN precedes an opponent setup move. Apply the
+FIRST UCI move to get the displayed position; the SECOND token is the
+player's first answer. Validate the full sequence and side to move using
+legal-move generation. Deduplicate near copies, retain source IDs and
+original game links, and keep related positions out of held-out tests.
+
+MVP: manually review 80-120 good positions plus 20 quiet/defensive
+positions from permissioned or suitably licensed games. Grade known lines
+and curated alternatives immediately. When an alternative is unknown,
+send it to an engine check with a fixed budget and compare best defenses.
+Use consistent side-to-move perspective, mate handling, and a confidence
+threshold. If ambiguous, show "another line needs review," not "wrong."
+Later scale to a few thousand curated hard puzzles and user PGN rematches.
+
+4. TOURNAMENT OPENING PREPARATION
+--------------------------------
+Use three layers, because game statistics are not lessons:
+
+  NAME/IDENTITY: Import lichess-org/chess-openings CC0 TSV (ECO, name, PGN)
+  for search and classification. Store a repertoire as a graph keyed by
+  canonical position (side, pieces, castling and effective en-passant);
+  keep full FEN and played sequence separately for engine/history use.
+  That lets transpositions share notes without losing the move order.
+
+  EVIDENCE: Use Lichess Opening Explorer /masters for model games,
+  /lichess for practical opponent choices by rating and speed, and
+  optionally /player for publicly available Lichess games by username
+  and color. Read current endpoint docs for auth/limits, cache and
+  throttle queries, handle stream/429 errors, and label sample sizes,
+  filters and source. A popular move is not automatically best. For
+  wider tournament coverage, support import of lawfully obtained PGNs
+  and local analysis; do not assume /player covers over-the-board games
+  or that all annotations/database dumps can be republished.
+
+  TEACHING: Author an annotated repertoire: objective, move-order traps,
+  candidate plans, pawn breaks, piece placement, common opponent choices,
+  a model game for each structure, and a playable tabiya (key position).
+  Drill explanation as well as recall. Show "What if they deviate?" and
+  "Play from here" sparring from either side. Do not copy paid annotations.
+
+Initial repertoire:
+  White: Vienna Game with 1.e4 e5 2.Nc3. Cover 2...Nf6 and 2...Nc6,
+  including the Vienna Gambit branch and a quieter development option.
+  Add replies to 1...c5, 1...e6 and 1...c6 before calling it a full
+  White repertoire.
+  Black: Caro-Kann with 1.e4 c6 2.d4 d5. Start with Advance, Exchange,
+  Classical (3.Nc3 or 3.Nd2), Panov and Fantasy. Cover the typical breaks
+  and play resulting positions; later pick a defense to 1.d4 and 1.c4.
+
+Tournament flow: select color and coverage -> import recent completed PGNs
+or select an opponent's verified public handle -> rank common branches
+with sample sizes -> choose a main and surprise line -> drill recall ->
+spar 8-12 moves from the middlegame -> print/export a one-page prep card
+or PGN repertoire. No live-game overlays or outside assistance in games
+against people; keep preparation and analysis outside competition.
+Store private games and opponent notes locally by default; never commit
+those to GitHub or automatically publish them.
+
+5. ENGINE PLAN
+--------------
+Recommendation: ship Stockfish first; use Leela as an alternate sparring
+opponent later; use a separate Fairy-Stockfish adapter for custom games.
+Latest stable releases verified for this plan: Stockfish 19 and Leela
+Chess Zero (Lc0) v0.32.1. Upstream lists Lc0 v0.33.0-rc0 as a prerelease.
+Pin release tags and checksums rather than auto-updating.
+
+Engine boundary:
+  getMove(position, history, ruleset, budget, strength)
+  analyze(position, history, ruleset, budget, multiPV)
+  cancel(requestId)
+  -> bestMove, PV(s), depth/nodes, score and mate where applicable.
+  Include engine/version, weights when relevant, options and budget in
+  cache keys. The rules engine rejects illegal replies. Never carry a
+  stale reply over to a new game or a changed board.
+
+Standard MVP:
+  Run native Stockfish 19 locally or on a small backend worker. Use a
+  fixed binary path and UCI stdin/stdout: uci -> uciok -> isready ->
+  readyok; set options, send position with move history, then go with a
+  movetime or node budget; parse info and bestmove. Send stop on cancel
+  and discard its stale response; use ucinewgame for new sessions.
+  TypeScript UI + chess.js for standard legality and PGN, optional small
+  Node worker service; no architecture migration or accounts needed.
+  Default fast play to a bounded search and review to deeper MultiPV.
+  Use advertised UCI_LimitStrength/UCI_Elo or Skill Level for sparring
+  and label levels as approximate engine strength, not human ratings.
+  Keep full-strength review independent of weakened play. Normalize
+  scores to a chosen color; display mate as mate, not centipawns.
+
+Offline-browser option:
+  Use a pinned Stockfish 19 WebAssembly build in a Web Worker (the
+  Lichess stockfish-web tree documents sf_19 and sf_19_smallnet).
+  Test low-memory/mobile devices. For threaded WASM, configure cross-
+  origin isolation as required by the selected build or use a verified
+  single-thread build/native service fallback. Record the build variant
+  and don't silently label a reduced network as identical to native.
+
+Lc0:
+  Add a separate native UCI process using the stable executable plus
+  a compatible, pinned network weights file. Verify network terms and
+  SHA-256 independently. Choose a small supported network for initial
+  tests; use a compatible CUDA backend on NVIDIA or a supported CPU
+  backend for development. Prefer a local desktop GPU or optional
+  managed GPU worker over making Leela a browser dependency.
+  Benchmark latency and memory at fixed time and node budgets; present
+  "Stockfish or Leela" as different training opponents, not a claimed
+  rank equivalence. Do not assume Stockfish strength options exist on
+  Lc0; read advertised UCI options. Normalize engine evaluations before
+  comparison and never average the two raw scores.
+
+Operations: cap time, memory, queue size and concurrent engines.
+Validate FEN/ruleset locally; allowlist commands/options instead of
+passing user strings to a shell or to engine stdin. If distributing
+engine executables or WASM, retain license notices and plan for
+corresponding-source obligations for the actual binaries distributed.
+Check upstream code and network licenses before releasing bundles.
+
+6. VARIANT LAB: ADD ONE NEW IDEA AT A TIME
+----------------------------------------
+Use native Fairy-Stockfish large-board builds (up to 12 files x 10
+ranks) and a versioned variants.ini. Verify the exact build and config
+with sample positions before promising support. Default Stockfish and
+Lc0 are never called on these custom positions. Start with local
+two-player and curated drills, then add a bot after legality agrees.
+Do not assume classical NNUE weights are usable on custom boards;
+benchmark how the variant engine plays before offering rated levels.
+
+Wizard: steps one square diagonally or leaps (1,3)/(3,1) in any
+direction; the leap can jump blockers. Train unusual forks and distant
+safe squares. Dragon: slides like a bishop or leaps like a knight.
+Train diagonal batteries, interference, and spotting fork threats.
+These are E-Chess definitions; do not assume names imply other games'
+rules. Use W/D in variant records and add a movement-preview toggle.
+
+10x10 "Wizard Board": files a-j, White rank 1 and mirrored Black rank 10
+use R N B W Q K W B N R; pawns on ranks 2 and 9. Only Wizard is new.
+12x10 "Dragon Board": files a-l, back ranks use
+R N B W D Q K D W B N R; pawns on ranks 2 and 9. Add Dragons only after
+the Wizard Board is stable. Identical order by file from White's view.
+
+Prototype rules for both: kings royal; standard-style checkmate and
+stalemate as draw; pawns move one forward, capture one diagonal,
+promote on far rank to Q/R/B/N; no castling, pawn double pushes,
+or en passant in v0. Record draw counters and repetition explicitly.
+Treat balance and starting patterns as hypotheses, not established rules.
+Run opening safety checks, color-swapped engine self-play and human
+playtests. Use a ruleset-specific position and move format, including
+rank 10, not an 8x8-only PGN/FEN parser.
+
+Variants ranked by standard-chess transfer:
+  1. Defense Relay (standard rules): defend an ugly position or save a
+     draw against best play. Fail if you miss the opponent's threat.
+  2. Tactical Chess960: unfamiliar geometry forces threat scanning
+     and calculation. Defer random castling implementation until tested.
+  3. Three-Check sprint: emphasizes forcing moves and king safety;
+     explicitly teach where the habits diverge from standard chess.
+  4. Capablanca 10x8: a bridge to compound pieces before the big boards.
+     Use the upstream variant rules, including its own castling rules.
+  5. Wizard/Dragon training pairs: standard fork -> same pattern in
+     changed geometry -> another standard example. Score variants
+     separately; these are exploratory, not a substitute for core study.
+
+7. BUILD ORDER AND ACCEPTANCE TESTS
+----------------------------------
+Milestone 1 | 8x8 training slice
+  Build the standard board, one PGN import, curated puzzles, candidate
+  and opponent-reply capture, and persistent local attempts. Done when
+  a finished PGN produces a saved rematch and an unseen follow-up.
+  Test FEN setup move, castling, en passant, promotion, illegal moves,
+  accepted alternatives, and no solution leaks before commitment.
+
+Milestone 2 | Engine and repertoire
+  Ship Stockfish sparring and post-session review. Add the Vienna and
+  Caro-Kann graphs, explorer adapter, two annotated model games per
+  starting repertoire, recall drills, and study export. Test stale
+  response cancellation, stable score perspective, failure fallback,
+  transpositions, and cached explorer behavior under rate limits.
+  Done when the player can drill a forgotten branch then spar from it.
+
+Milestone 3 | Scalable practice and tournament prep
+  Add streamed puzzle imports, tagged daily sets, weekly held-out
+  diagnostics, private PGN-based scouting, and printable prep cards.
+  Track unseen-puzzle first-attempt accuracy, missed strongest replies
+  and repertoire recall by color/branch. Report sample sizes and compare
+  to the same difficulty band; don't present scores as tournament gains.
+
+Milestone 4 | Variant Lab and Leela
+  Ship Wizard Board first, then Dragon Board. Test every piece's quiet
+  and capture moves, blockers, checks, pins, promotions, draw rules,
+  rank-10 notation, FEN/record round trips, perft where available and
+  move-list parity against the configured Fairy-Stockfish build. Enable
+  bots only for supported rulesets. Add Lc0 as an independently tested
+  standard sparring option after the core loop is reliable.
+
+Not MVP: online rated games, social feeds, a hosted GPU requirement,
+cloud sync, custom NNUE training, or an exhaustive authored opening book.
+
+SOURCE LINKS
+------------
+Stockfish 19: https://stockfishchess.org/blog/2026/stockfish-19/
+UCI docs: https://official-stockfish.github.io/docs/stockfish-wiki/UCI-&-Commands.html
+Stockfish WASM builds: https://github.com/lichess-org/stockfish-web
+Lc0 releases: https://github.com/LeelaChessZero/lc0/releases
+Lc0 backend and weights options: https://lczero.org/play/configuration/flags/
+Fairy-Stockfish releases: https://github.com/fairy-stockfish/Fairy-Stockfish/releases
+Fairy custom variants: https://fairy-stockfish.github.io/custom-variants/
+Fairy rules examples: https://github.com/fairy-stockfish/Fairy-Stockfish/blob/master/src/variants.ini
+Lichess puzzle export: https://database.lichess.org/#puzzles
+Opening names/ECO: https://github.com/lichess-org/chess-openings
+Opening Explorer server: https://github.com/lichess-org/lila-openingexplorer
+Lichess API: https://lichess.org/api
+Standard rules library: https://github.com/jhlywa/chess.js
+Fair play: https://lichess.org/page/fair-play
