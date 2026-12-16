@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E-Chess | Riptide</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/lab/lab.css">
+  <script type="module" src="/lab/app.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" class="sprites" aria-hidden="true"><defs>
+    <symbol id="piece-1" viewBox="0 0 45 45"><circle cx="22.5" cy="14.5" r="6"/><path d="M15 23h15l-3.500 2.500c.3 4 1.600 6.500 5 9.500h-18c3.400-3 4.700-5.500 5-9.500z"/><rect x="11" y="35" width="23" height="4.500" rx="1.500"/></symbol>
+    <symbol id="piece-2" viewBox="0 0 45 45"><path d="M14 35c0-8 8-9 8.500-15-3 2.500-6 2.500-8 5.500l-4.500-.5-1-4.500c3-3 4-9 9.500-11.500l1-4 4 3.500c9 1.500 12.500 10 11.500 26.500z"/><circle class="eye" cx="18.500" cy="15" r="1.400"/><rect x="10.500" y="35" width="26" height="4.500" rx="1.500"/></symbol>
+    <symbol id="piece-3" viewBox="0 0 45 45"><circle cx="22.500" cy="7" r="2.800"/><path d="M22.500 10c6 4.500 9 9 9 13.500 0 3-1.500 5-4 6.500l2 5h-14l2-5c-2.500-1.500-4-3.500-4-6.500 0-4.500 3-9 9-13.500z"/><path class="detail" d="M22.500 16v9M18.500 20h8"/><rect x="10.500" y="35" width="24" height="4.500" rx="1.500"/></symbol>
+    <symbol id="piece-4" viewBox="0 0 45 45"><path d="M11 7h5.500v4h3.500V7h5v4h3.500V7H34v9l-4 3.500 1.500 15.500h-18L15 19.500 11 16z"/><path class="detail" d="M15 19.500h15"/><rect x="9.500" y="35" width="26" height="4.500" rx="1.500"/></symbol>
+    <symbol id="piece-5" viewBox="0 0 45 45"><path d="M7 14l7 9 2.500-13 6 12 6-12 2.500 13 7-9-4.500 21h-22z"/><circle cx="7" cy="12.500" r="2.600"/><circle cx="16.500" cy="8" r="2.600"/><circle cx="28.500" cy="8" r="2.600"/><circle cx="38" cy="12.500" r="2.600"/><path class="detail" d="M12 30h21"/><rect x="10" y="35" width="25" height="4.500" rx="1.500"/></symbol>
+    <symbol id="piece-6" viewBox="0 0 45 45"><path d="M20.500 3.500h4v3.500H28v4h-3.500V16h-4v-5H17V7h3.500z"/><path d="M22.500 19c3-6 15-5.500 15 2.500 0 6-5 8-5.500 13.500H13c-.5-5.500-5.500-7.500-5.500-13.500 0-8 12-8.500 15-2.500z"/><path class="detail" d="M22.500 19v11M13 30.500h19"/><rect x="10.500" y="35" width="24" height="4.500" rx="1.500"/></symbol>
+    <symbol id="piece-7" viewBox="0 0 45 45"><path d="M8 24L30.500 6.500l7.500 9.500L15.500 33.500c-6.500 2-11-4.500-7.500-9.500z"/><path class="detail" d="M27 9.500l7.300 9.300"/><circle cx="19" cy="30.500" r="8.500"/><circle class="eye" cx="19" cy="30.500" r="2.200"/><path class="detail" d="M19 22v17M10.500 30.500h17"/></symbol>
+    <symbol id="piece-8" viewBox="0 0 45 45"><path d="M9 35c0-8 8-9 8.500-15-3 2.500-6 2.500-8 5.500L5 25l-1-4.500c3-3 4-9 9.500-11.500l1-4 4 3.500c9 1.500 11.500 10 10.500 26.500z"/><circle class="eye" cx="13.500" cy="15" r="1.400"/><path d="M22 25c1-9 8-15 20-16-.5 4-2 6.500-5 8 1.500.2 2.500 0 3.500-.3-1 4-4 6.300-7 6.800 1 .5 2 .5 3 .3-3 5.200-10 6.200-14.500 1.200z"/><rect x="5.500" y="35" width="26" height="4.500" rx="1.500"/></symbol>
+  </defs></svg>
+  <main>
+    <header>
+      <nav aria-label="Areas"><span class="brand">E-CHESS / LAB</span><a href="/">Train</a><a href="/lab" aria-current="page">Lab</a></nav>
+      <h1>Riptide</h1><p>Chess with five extra rules, built to stretch your calculation.</p>
+    </header>
+    <div class="tabs" role="group" aria-label="Mode"><button id="mode-play" aria-pressed="true">Play</button><button id="mode-puzzles" aria-pressed="false">Puzzles</button><a href="#rules">Rules and setup</a></div>
+    <div class="layout">
+      <section aria-label="Riptide board">
+        <div id="board"><div id="squares"></div><div id="tide" hidden></div><div id="pieces"></div><div id="promotion" hidden></div></div>
+        <p id="piece-info" class="muted" aria-live="polite"></p>
+      </section>
+      <section class="side" aria-label="Game controls">
+        <h2 id="status" role="status">Setting up the board</h2>
+        <div id="clock"><span id="pips" aria-hidden="true"></span><span id="tide-text"></span></div>
+        <div class="actions"><button id="switch">King switch</button><button id="show-tide" aria-pressed="false">Show tide</button><button id="hint">Hint</button></div>
+        <div class="actions" id="play-actions"><button id="undo">Take back</button><button id="flip">Flip</button><button id="new-game">New game</button></div>
+        <div class="actions" id="puzzle-actions" hidden><button id="solution">Solution</button><button id="restart">Restart</button><button id="next">Next puzzle</button></div>
+        <form id="move-form"><label>Enter a move<input id="move" placeholder="Nf3, e2e4 or switch e1" autocomplete="off" spellcheck="false"></label><button type="submit">Play</button></form>
+        <div id="review" aria-live="polite"></div>
+        <button id="live" hidden>Back to the current position</button>
+        <div id="moves" aria-label="Moves played"></div>
+        <div id="puzzle-list" hidden></div>
+      </section>
+    </div>
+    <section id="rules" aria-label="Rules and setup">
+      <h2>Rules and setup</h2>
+      <p class="muted">Standard moves and checkmate apply, without castling or en passant. Nothing is hidden, and nothing is random after the deal, so every line can be calculated. Stage 1 turns on one rule; each stage adds the next. Changes apply to your next game.</p>
+      <div class="actions" id="stages"></div>
+      <div id="rule-list"></div>
+      <form id="setup">
+        <label>Opponent<select id="opponent"><option value="casual">Casual</option><option value="club">Club</option><option value="sharp">Sharp</option><option value="ruthless">Ruthless</option><option value="friend">A friend, same screen</option></select></label>
+        <label>You play<select id="color"><option value="0">White</option><option value="1">Black</option></select></label>
+        <label>Move dots<select id="dots"><option value="shown">Shown</option><option value="hidden">Hidden (harder)</option></select></label>
+        <button type="submit">Start new game</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
