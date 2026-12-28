@@ -13,6 +13,7 @@ import { day, type Drill, type Page } from './chess'
 import { Provider, useApp } from './store'
 import { Training, Progress } from './Training'
 import { Queue } from './Queue'
+import { Racer } from './Racer'
 import { Spar } from './Spar'
 import { Lab } from './Lab'
 import { Variants } from './Variants'
@@ -29,6 +30,7 @@ const links: [Page, string][] = [
   ['play', 'Play chess'],
   ['today', 'Daily training'],
   ['tactics', 'Tactics'],
+  ['racer', 'Tactics racer'],
   ['openings', 'Openings'],
   ['endgames', 'Endgames'],
   ['spar', 'Engine sparring'],
@@ -40,7 +42,7 @@ const links: [Page, string][] = [
   ['lab', 'Piece forge'],
 ]
 const groups: [string, Page[]][] = [
-  ['Train', ['today', 'tactics', 'spar', 'endgames']],
+  ['Train', ['today', 'tactics', 'racer', 'spar', 'endgames']],
   ['Study', ['openings', 'history', 'queue']],
   ['Lab', ['variants', 'arena', 'lab']],
 ]
@@ -386,6 +388,8 @@ function Shell({ route }: { route: Route }) {
           <Progress />
         ) : page === 'queue' && !drill ? (
           <Queue />
+        ) : page === 'racer' ? (
+          <Racer />
         ) : page === 'spar' ? (
           <Spar start={route.start} color={route.color} />
         ) : page === 'lab' ? (

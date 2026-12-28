@@ -101,6 +101,41 @@ export const summary = (race: Race) => ({
   missed: race.missed.map((d) => d.id),
 })
 
+// ---------- Saved results ----------
+// Kept apart from training attempts, which set the daily difficulty.
+export const storageKey = 'e-chess-racer-v1'
+export type Run = ReturnType<typeof summary> & { at: number }
+export type Records = { best: Partial<Record<ModeId, number>>; runs: Run[] }
+const count = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
+
+/** Reads saved results, dropping anything damaged. */
+export function readRecords(text: string | null): Records {
+  const records: Records = { best: {}, runs: [] }
+  try {
+    const saved = JSON.parse(text ?? 'null')
+    for (const { id } of modes) if (count(saved?.best?.[id])) records.best[id] = saved.best[id]
+    if (Array.isArray(saved?.runs))
+      records.runs = saved.runs.filter(
+        (r: Run | null) => r && count(r.at) && count(r.score) && modes.some((m) => m.id === r.mode),
+      )
+  } catch {
+    /* Damaged results start over. */
+  }
+  return records
+}
+/** Adds a finished run and keeps the last 50. A run with no answers is not a result. */
+export function addRun(records: Records, race: Race, at: number): { records: Records; best: boolean } {
+  if (!race.over || (!race.score && !race.missed.length)) return { records, best: false }
+  const best = race.score > (records.best[race.mode] ?? 0)
+  return {
+    records: {
+      best: best ? { ...records.best, [race.mode]: race.score } : records.best,
+      runs: [...records.runs, { ...summary(race), at }].slice(-50),
+    },
+    best,
+  }
+}
+
 // ---------- Difficulty ladder ----------
 // Puzzle 35 is then about 1760 and puzzle 56 about 2600. Tuned in ticket B6.
 export const firstRating = 400

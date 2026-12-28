@@ -5,6 +5,7 @@ export type Page =
   | 'play'
   | 'today'
   | 'tactics'
+  | 'racer'
   | 'openings'
   | 'endgames'
   | 'history'
