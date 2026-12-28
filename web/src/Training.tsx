@@ -134,7 +134,11 @@ function Session({ page, initial }: Props) {
       <select
         aria-label="Puzzle source"
         value={source}
-        onChange={(e) => void setPack(band, motif, e.target.value as Origin | '')}
+        onChange={(e) => {
+          const next = e.target.value as Origin | ''
+          // Real games are few and mostly between 1000 and 1800, so start with all of them.
+          void setPack(next === 'game' ? 0 : band, motif, next)
+        }}
       >
         <option value="">Lichess puzzles and real games</option>
         <option value="lichess">Lichess puzzles</option>
