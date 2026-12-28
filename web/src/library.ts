@@ -62,22 +62,36 @@ export async function fetchPuzzles({
   return post('/api/puzzles', { min, max, motif, seen: ids, limit, source })
 }
 
+// Answers already received or on their way. The trainer and its hooks ask for the same batch at the same time.
+const batches = new Map<string, Promise<Counts | undefined>>()
+
 // Adds a batch of unseen puzzles to the pool. Copies without a database keep the bundled pack.
-export async function loadPuzzles(
+export function loadPuzzles(
   band: number,
   motif: string,
   seen: string[],
   source: Origin | '' = '',
 ): Promise<Counts | undefined> {
-  if (offline()) return
+  if (offline()) return Promise.resolve(undefined)
+  const id = JSON.stringify([band, motif, source, [...new Set(seen)].sort()])
+  const known = batches.get(id)
+  if (known) return known
   const [min, max] = range(band)
-  try {
-    const { total, unseen, rows } = await fetchPuzzles({ min, max, motif, seen, source })
-    addPuzzles(rows)
-    return { total, unseen }
-  } catch {
-    failedAt = performance.now()
-  }
+  const batch = fetchPuzzles({ min, max, motif, seen, source }).then(
+    ({ total, unseen, rows }) => {
+      addPuzzles(rows)
+      return { total, unseen }
+    },
+    () => {
+      failedAt = performance.now()
+      batches.delete(id)
+      return undefined
+    },
+  )
+  // A new attempt or skip changes the question, so old answers are soon useless.
+  if (batches.size >= 20) batches.delete(batches.keys().next().value!)
+  batches.set(id, batch)
+  return batch
 }
 
 // Refills the pool when the filters or attempts change. `ready` turns true after the first load settles.
