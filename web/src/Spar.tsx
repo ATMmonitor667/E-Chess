@@ -8,6 +8,7 @@ import { Board, clickSound } from './Board'
 import { parseMove, play, side, turn } from './chess'
 import { analyze, score, type Analysis } from './engine'
 import { useApp } from './store'
+import { CoachPanel, useCoach } from './Coach'
 
 export type QuickGame = { color: Color; level: number; opening?: string }
 export function Spar({
@@ -41,6 +42,9 @@ export function Spar({
   const reviewing = phase === 'review'
   const current = reviewing ? index : moves.length
   const board = play(start, moves.slice(0, current))
+  const coach = useCoach({ start, moves, player, playing })
+  const { hold, paused } = coach
+  const seen = coach.at(current)
   const sound = useRef(settings.sound)
   sound.current = settings.sound
 
@@ -51,7 +55,7 @@ export function Spar({
       seek(moves.length)
       return
     }
-    if (yours) return
+    if (yours || hold) return
     const request = new AbortController()
     analyze(start, moves, player, request.signal, level, level === 20 ? 65000 : 15000)
       .then((r) => {
@@ -63,7 +67,7 @@ export function Spar({
         if (!request.signal.aborted) warn('Engine unavailable. Retry or end the session.')
       })
     return () => request.abort()
-  }, [playing, yours, ended, count, moves, start, player, goal, level, revision])
+  }, [playing, yours, hold, ended, count, moves, start, player, goal, level, revision])
   useEffect(() => {
     if (!reviewing) return
     const request = new AbortController()
@@ -111,6 +115,7 @@ export function Spar({
     <Board
       player={player}
       fen={board.fen()}
+      hint={(reviewing || paused) && seen?.better ? seen.better.lan : undefined}
       last={board.history({ verbose: true }).at(-1)?.lan}
       onMove={playing && yours && !ended ? (m) => submit(m.san) : undefined}
       first={reviewing && index ? () => jump(0) : undefined}
@@ -167,13 +172,22 @@ export function Spar({
                     ? 'Session review'
                     : yours
                       ? 'Your move'
-                      : 'Thinking…'}
+                      : paused
+                        ? 'Look again'
+                        : 'Thinking…'}
             </h2>
             <p>
               {side(player)} · {count}
               {goal ? ' / ' + goal : ''} {count === 1 && !goal ? 'move' : 'moves'} · Level{' '}
               {quick ? level / 5 + 1 : level}
             </p>
+            <CoachPanel
+              coach={coach}
+              count={current}
+              yours={board.turn() === player}
+              reviewing={reviewing}
+              retry={() => resume(moves.length - 1)}
+            />
             <div className="moves scroll">
               {moves.map((m, i) => (
                 <Button
@@ -201,12 +215,10 @@ export function Spar({
                       value={input}
                       onChange={(e) => write(e.target.value)}
                       disabled={!yours}
-                      placeholder="Enter move (SAN)"
+                      aria-label="Type a move and press Enter"
+                      placeholder="Or type a move and press Enter"
                     />
                   </div>
-                  <Button variant="default" disabled={!yours}>
-                    Play move
-                  </Button>
                 </form>
                 <Button
                   variant="secondary"
