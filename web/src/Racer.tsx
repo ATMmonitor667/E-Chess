@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Infinity as Endless, RotateCcw, Timer, X } from 'lucide-react'
+import { Check, Infinity as Endless, RotateCcw, Timer, Trophy, X } from 'lucide-react'
 import { DEFAULT_POSITION, type Color } from 'chess.js'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Board } from './Board'
-import { parseMove, play, puzzles, side, turn } from './chess'
+import { parseMove, play, puzzle, puzzles, side, turn, type Drill } from './chess'
+import { fetchPuzzles } from './library'
 import {
+  addRun,
   attempt,
   deal,
   elapsed,
@@ -14,7 +16,9 @@ import {
   ladder,
   limitOf,
   modes,
+  readRecords,
   start,
+  storageKey,
   strikes,
   summary,
   type Ending,
@@ -23,6 +27,9 @@ import {
   type Source,
 } from './race'
 import './racer.css'
+
+const source: Source = async (min, max, seen, limit) =>
+  (await fetchPuzzles({ min, max, seen, limit })).rows.map(puzzle)
 
 const replyDelay = 280
 const nextDelay = 550
@@ -44,9 +51,19 @@ const focus = (element: HTMLElement | null) => element?.focus({ preventScroll: t
 
 /** What the board shows. It trails the race briefly, so replies and verdicts can be seen. */
 type View = { fen: string; last?: string; player: Color }
+/** A missed puzzle being stepped through after the run. */
+type Review = { drill: Drill; index: number }
 type Signal = { good: boolean; id: number }
 
-export function Racer({ source }: { source: Source }) {
+function load() {
+  try {
+    return readRecords(localStorage.getItem(storageKey))
+  } catch {
+    return readRecords(null)
+  }
+}
+
+export function Racer() {
   const [race, setRace] = useState<Race>()
   const [view, show] = useState<View>({ fen: DEFAULT_POSITION, player: 'w' })
   const [open, unlock] = useState(false)
@@ -54,9 +71,13 @@ export function Racer({ source }: { source: Source }) {
   const [text, type] = useState('')
   const [error, warn] = useState('')
   const [, tick] = useState(0)
+  const [records, setRecords] = useState(load)
+  const [isBest, celebrate] = useState(false)
+  const [review, setReview] = useState<Review>()
   // The latest race for timers and awaited fetches, which outlive the render that started them.
   const current = useRef<Race | undefined>(undefined)
   const steps = useRef<ReturnType<typeof ladder> | undefined>(undefined)
+  const saved = useRef(records)
   const run = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -64,7 +85,10 @@ export function Racer({ source }: { source: Source }) {
     () => () => {
       run.current++
       clearTimeout(timer.current)
+      // Leaving the page ends the run, so its score still counts.
+      if (current.current && !current.current.over) record(finish(current.current, 'quit', Date.now()))
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   const running = !!race && !race.over
@@ -78,11 +102,30 @@ export function Racer({ source }: { source: Source }) {
     return () => clearInterval(id)
   }, [running])
 
+  // On a phone the board can be far from the list of missed puzzles.
+  const reviewed = review?.drill
+  useEffect(() => {
+    if (reviewed) document.querySelector('.racer .board')?.scrollIntoView({ block: 'nearest' })
+  }, [reviewed])
+
   function keep(next: Race) {
     current.current = next
     setRace(next)
   }
+  function record(next: Race) {
+    const added = addRun(saved.current, next, Date.now())
+    saved.current = added.records
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(added.records))
+    } catch {
+      /* Session only. */
+    }
+    return added
+  }
   function stop(next: Race) {
+    const added = record(next)
+    setRecords(added.records)
+    celebrate(added.best)
     run.current++
     clearTimeout(timer.current)
     unlock(false)
@@ -108,6 +151,7 @@ export function Racer({ source }: { source: Source }) {
   function begin(mode: ModeId) {
     run.current++
     clearTimeout(timer.current)
+    setReview(undefined)
     steps.current = ladder(source, puzzles)
     flash(undefined)
     unlock(false)
@@ -168,6 +212,7 @@ export function Racer({ source }: { source: Source }) {
                 <span>
                   <b>{m.name}</b>
                   <small>{details[m.id]}</small>
+                  {records.best[m.id] !== undefined && <small>Best: {records.best[m.id]}</small>}
                 </span>
               </Button>
             ))}
@@ -183,12 +228,23 @@ export function Racer({ source }: { source: Source }) {
   const left = limit === undefined ? undefined : Math.ceil((limit - time) / 1000) * 1000
   const low = running && left !== undefined && left <= 10_000
   const waiting = running && !race.drill && !signal
+  const step = (index: number) => () => setReview({ ...review!, index })
+  const line = review ? play(review.drill.fen, review.drill.line).history({ verbose: true }) : []
+  const shown = review
+    ? {
+        fen: play(review.drill.fen, review.drill.line.slice(0, review.index)).fen(),
+        last: line[review.index - 1]?.lan ?? review.drill.last,
+        player: turn(review.drill.fen),
+      }
+    : view
   return (
-    <div className="racer">
+    <div className={'racer' + (review ? ' reviewing' : '')}>
       <Board
-        fen={view.fen}
-        player={view.player}
-        last={view.last}
+        {...shown}
+        first={review?.index ? step(0) : undefined}
+        back={review?.index ? step(review.index - 1) : undefined}
+        next={review && review.index < line.length ? step(review.index + 1) : undefined}
+        end={review && review.index < line.length ? step(line.length) : undefined}
         onMove={open ? (move) => answer(move.lan) : undefined}
         under={
           <>
@@ -262,6 +318,11 @@ export function Racer({ source }: { source: Source }) {
             <p className="racer-total">
               <b>{result.score}</b> {result.score === 1 ? 'tactic' : 'tactics'} solved
             </p>
+            {isBest && (
+              <p className="racer-best">
+                <Trophy /> New best
+              </p>
+            )}
             <dl className="racer-facts">
               <dt>Misses</dt>
               <dd>{result.misses}</dd>
@@ -269,6 +330,8 @@ export function Racer({ source }: { source: Source }) {
               <dd>{clock(result.time)}</dd>
               <dt>Best streak</dt>
               <dd>{result.bestStreak}</dd>
+              <dt>Best score, {modes.find((m) => m.id === race.mode)!.name}</dt>
+              <dd>{records.best[race.mode] ?? 0}</dd>
               {result.highest > 0 && (
                 <>
                   <dt>Hardest solved</dt>
@@ -283,11 +346,61 @@ export function Racer({ source }: { source: Source }) {
               variant="secondary"
               onClick={() => {
                 flash(undefined)
+                setReview(undefined)
                 setRace(undefined)
               }}
             >
               Change mode
             </Button>
+          </section>
+        )}
+        {race.over && race.missed.length > 0 && (
+          <section className="card stack" aria-label="Missed puzzles">
+            <h2>Missed puzzles</h2>
+            <div className="racer-missed">
+              {race.missed.map((drill, i) => (
+                <Button
+                  key={drill.id}
+                  variant="secondary"
+                  aria-pressed={review?.drill === drill}
+                  onClick={() => {
+                    clearTimeout(timer.current)
+                    flash(undefined)
+                    setReview({ drill, index: 0 })
+                  }}
+                >
+                  Puzzle {i + 1}
+                  {drill.rating && <small>Rated {drill.rating}</small>}
+                </Button>
+              ))}
+            </div>
+            {review ? (
+              <>
+                <p>
+                  <b>{side(turn(review.drill.fen))} to move.</b> Step through the solution with the arrows
+                  under the board or the ← and → keys.
+                </p>
+                <ol className="racer-line" aria-label="Solution">
+                  {line.map((move, i) => (
+                    <li key={i}>
+                      <Button
+                        aria-current={review.index === i + 1 ? 'step' : undefined}
+                        onClick={step(i + 1)}
+                      >
+                        {move.san}
+                      </Button>
+                    </li>
+                  ))}
+                </ol>
+                {review.drill.url && (
+                  <a className="link" href={review.drill.url} target="_blank" rel="noreferrer">
+                    Open on Lichess
+                  </a>
+                )}
+              </>
+            ) : (
+              <p className="meta">Choose one to see its solution.</p>
+            )}
           </section>
         )}
       </Board>

@@ -29,13 +29,14 @@
   font-size: 1.1rem;
 }
 .racer .racer-modes small {
+  display: block;
   color: var(--muted);
   font-size: 0.88rem;
 }
 .racer .playarea {
   position: relative;
 }
-.racer .transport {
+.racer:not(.reviewing) .transport {
   display: none;
 }
 .racer .racer-status {
@@ -166,6 +167,38 @@
 .racer .racer-total b {
   font-size: 2.4rem;
 }
+.racer .racer-best {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--action);
+  font-weight: 750;
+}
+.racer .racer-missed,
+.racer .racer-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.racer .racer-missed button {
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  height: auto;
+  padding: 10px;
+}
+.racer .racer-missed [aria-pressed='true'],
+.racer .racer-line [aria-current] {
+  outline: 2px solid var(--action);
+}
+.racer .racer-line button {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--soft);
+}
 .racer .racer-facts {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -184,7 +217,7 @@
   .racer .racer-modes {
     grid-template-columns: 1fr;
   }
-  .racer .panel {
+  .racer:not(.reviewing) .panel {
     order: -1;
   }
   .racer .racer-status {
