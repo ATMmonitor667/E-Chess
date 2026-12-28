@@ -67,7 +67,7 @@ export function Lab() {
                   {x === a && y === b && (
                     <Piece
                       style={settings.pieces}
-                      type={type === 't' ? 'r' : type === 'c' ? 'b' : type}
+                      type={({ t: 'r', c: 'b', a: 'b', e: 'r' } as Record<string, string>)[type] ?? type}
                       color="w"
                     />
                   )}

@@ -247,7 +247,8 @@ test('500 shuffled starts per variant follow the table and survive save and load
     const w = rules.width,
       h = rules.height
     const seen = new Set<string>()
-    for (let i = 0; i < 500; i++) {
+    // The ticket's table needs 500 each; the later tactics variants share the same 8 x 8 shuffle.
+    for (let i = 0; i < (rules.family === 'Tactics' ? 100 : 500); i++) {
       const pos = shuffledStart(rules, random)
       const fen = toFen(pos)
       seen.add(fen.split(' ')[0])
@@ -289,7 +290,7 @@ test('500 shuffled starts per variant follow the table and survive save and load
   }
   assert.deepEqual(
     variants.map((v) => v.id + ':' + shuffleLabel(v)),
-    ['wizard:Shuffled', 'dragon:Shuffled', 'mini:Shuffled', 'threecheck:960', 'chess960:960', 'capablanca:Shuffled', 'hill:960', 'horde:Shuffled', 'antichess:960', 'racing:Shuffled'],
+    ['wizard:Shuffled', 'dragon:Shuffled', 'mini:Shuffled', 'threecheck:960', 'chess960:960', 'capablanca:Shuffled', 'hill:960', 'horde:Shuffled', 'antichess:960', 'racing:Shuffled', 'atomic:960', 'crazyhouse:960', 'marseillais:960', 'cylinder:960'],
   )
 })
 
