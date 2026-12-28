@@ -8,20 +8,25 @@ export function hush() {
   queue = []
   if (canSpeak) speechSynthesis.cancel()
 }
+const warm = /google us|natural.*united states|zira|samantha|ava|jenny|aria|michelle|female/i
 // Natural voices first, then the ones installed on the device. Natural and Google voices are
 // synthesized by the browser's own online service.
 export function rank(voices: SpeechSynthesisVoice[]) {
   const points = (v: SpeechSynthesisVoice) =>
-    (/natural/i.test(v.name) ? 8 : /google/i.test(v.name) ? 4 : 0) + (v.lang.replace('_', '-') === 'en-US' ? 2 : 0) + (v.localService ? 1 : 0)
+    (/natural/i.test(v.name) ? 8 : /google/i.test(v.name) ? 4 : 0) +
+    (v.lang.replace('_', '-') === 'en-US' ? 2 : 0) +
+    (warm.test(v.name) ? 1 : 0) +
+    (v.localService ? 0.5 : 0)
   return voices.filter((v) => /^en/i.test(v.lang)).sort((a, b) => points(b) - points(a))
 }
-export function say(text: string, name: string, rate: number) {
-  hush()
+export function say(text: string, name: string, rate: number, after = false) {
+  if (!after) hush()
   if (!canSpeak) return
   const voices = rank(speechSynthesis.getVoices())
   const voice = voices.find((v) => v.name === name) ?? voices[0]
   // One utterance per sentence: some browsers cut long ones off after about 15 seconds.
-  queue = (text.match(/[^.!?]+[.!?]*/g) ?? [])
+  const lines = text
+    .split(/(?<=[.!?])\s+/)
     .filter((s) => s.trim())
     .map((s) => {
       const line = new SpeechSynthesisUtterance(s.trim())
@@ -30,7 +35,8 @@ export function say(text: string, name: string, rate: number) {
       line.rate = rate
       return line
     })
-  for (const line of queue) speechSynthesis.speak(line)
+  queue.push(...lines)
+  for (const line of lines) speechSynthesis.speak(line)
 }
 export function useVoices() {
   const [voices, set] = useState<SpeechSynthesisVoice[]>([])
