@@ -20,7 +20,7 @@ import {
 import data from '../src/puzzles.json'
 import { normalize, score, analyze } from '../src/engine'
 import { openings, endings, historyPack, sample } from '../src/study'
-import { reachable } from '../src/Lab'
+import { reachable } from '../src/guide'
 import { Provider } from '../src/store'
 import { Exercise } from '../src/Exercise'
 
@@ -143,4 +143,7 @@ test('piece previews use separate empty-board movement rules', () => {
   assert.ok(reachable('d', 3, 3, 5, 4))
   assert.ok(!reachable('c', 3, 3, 6, 6))
   assert.ok(reachable('t', 3, 3, 7, 3))
+  // Piece forge's Archbishop and Chancellor come from the same engine shapes.
+  assert.ok(reachable('a', 3, 3, 5, 4) && reachable('a', 3, 3, 6, 6) && !reachable('a', 3, 3, 3, 5))
+  assert.ok(reachable('e', 3, 3, 3, 9) && reachable('e', 3, 3, 4, 5) && !reachable('e', 3, 3, 4, 4))
 })

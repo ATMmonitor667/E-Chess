@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { constants, zstdDecompressSync } from 'node:zlib'
 import { Chess } from 'chess.js'
 import { values } from './tactic-rules.mjs'
+import { zstLines } from './zst.mjs'
 
 export const LOWEST = 400
 export const HIGHEST = 3000
@@ -149,26 +149,13 @@ export function evaluate(rows) {
   }
 }
 
-// The dump is a series of zstd frames, each after a 12-byte header holding its size. The last may be cut off.
-function readCsv(path) {
-  const file = readFileSync(path)
-  if (!path.endsWith('.zst')) return file.toString()
-  const parts = []
-  for (let at = 0; at + 12 < file.length; ) {
-    if (file.readUInt32LE(at) !== 0x184d2a50)
-      throw Error('Unrecognized file. Decompress it and pass the .csv.')
-    const end = at + 12 + file.readUInt32LE(at + 8)
-    parts.push(zstdDecompressSync(file.subarray(at + 12, end), { finishFlush: constants.ZSTD_e_flush }))
-    at = end
-  }
-  return Buffer.concat(parts).toString()
-}
-
 // Well-tested puzzles of 1 to 4 solver moves, spread evenly over the file.
 export function readRated(path, limit = SAMPLE) {
   const rows = []
-  const lines = readCsv(path).split('\n')
-  if (path.endsWith('.zst')) lines.pop()
+  // A sample cut from a dump can end in the middle of a line.
+  const lines = path.endsWith('.zst')
+    ? [...zstLines(path)].slice(0, -1)
+    : readFileSync(path, 'utf8').split('\n')
   for (const line of lines) {
     const [id, fen, moves, rating, deviation, popularity, plays, , url] = line.split(',')
     if (!url || +deviation > 95 || +popularity < 70 || +plays < 50) continue

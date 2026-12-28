@@ -25,13 +25,17 @@ grant select on public.chess_puzzles to anon, authenticated, service_role;
 drop policy if exists chess_puzzles_read on public.chess_puzzles;
 create policy chess_puzzles_read on public.chess_puzzles for select to anon, authenticated using (true);
 
--- Random unseen puzzles for a rating range (upper limit exclusive) and an optional theme.
+-- Random unseen puzzles for a rating range (upper limit exclusive), an optional theme and an optional source.
+-- The version without a source is dropped, because two versions would make calls ambiguous. Calls that leave
+-- out origin still work.
+drop function if exists public.chess_puzzles_pick(integer, integer, text, text[], integer);
 create or replace function public.chess_puzzles_pick(
   min_rating integer default 0,
   max_rating integer default 9999,
   motif text default '',
   seen text[] default '{}',
-  max_rows integer default 20
+  max_rows integer default 20,
+  origin text default ''
 ) returns jsonb language plpgsql stable security invoker set search_path = '' as $$
 declare
   result jsonb;
@@ -44,6 +48,7 @@ begin
     from public.chess_puzzles p
     where p.rating >= min_rating and p.rating < max_rating
       and (coalesce(motif, '') = '' or p.themes @> array[motif])
+      and (coalesce(origin, '') = '' or p.source = origin)
   ), chosen as (
     select id from matching where fresh order by random()
     limit greatest(1, least(50, coalesce(max_rows, 20)))
@@ -59,5 +64,5 @@ begin
   return result;
 end;
 $$;
-revoke all on function public.chess_puzzles_pick(integer, integer, text, text[], integer) from public, anon, authenticated, service_role;
-grant execute on function public.chess_puzzles_pick(integer, integer, text, text[], integer) to anon, authenticated, service_role;
+revoke all on function public.chess_puzzles_pick(integer, integer, text, text[], integer, text) from public, anon, authenticated, service_role;
+grant execute on function public.chess_puzzles_pick(integer, integer, text, text[], integer, text) to anon, authenticated, service_role;

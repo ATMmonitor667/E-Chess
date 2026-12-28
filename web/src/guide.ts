@@ -19,15 +19,14 @@ export type PieceEntry = {
   demo: { own: string[]; enemy: string[] }
 }
 
-/** Piece forge's empty-board move rule, used for its quick preview. */
+/**
+ * Piece forge's empty-board move rule, read from the engine's own piece shapes so the preview
+ * always agrees with the rules. Coordinates are files and ranks on a board up to 12 x 12.
+ */
 export function reachable(type: string, x: number, y: number, a: number, b: number) {
-  const dx = Math.abs(x - a),
-    dy = Math.abs(y - b)
-  if (!dx && !dy) return false
-  if (type === 'w') return (dx === 1 && dy === 1) || dx * dy === 3
-  if (type === 'd') return dx === dy || dx * dy === 2
-  if (type === 'c') return dx === dy && dx <= 2
-  return dx * dy === 2 || dx === 0 || dy === 0
+  const board = fromFen('12/12/12/12/12/12/12/12/12/12/12/12 w - - 0 1', forgeRules)
+  board.board[y * 12 + x] = { type, color: 'w' }
+  return reach(board, y * 12 + x).includes(b * 12 + a)
 }
 /** The pieces the Lab's Piece forge offers, as [letter, name, one-line move]. */
 export const labPieces = [
@@ -35,6 +34,8 @@ export const labPieces = [
   ['d', 'Dragon', 'Slide like a bishop or jump like a knight.'],
   ['c', 'Courier', 'Slide up to two squares diagonally.'],
   ['t', 'Tower knight', 'Slide like a rook or jump like a knight.'],
+  ['a', 'Archbishop', 'Slide like a bishop or jump like a knight, as in Capablanca chess.'],
+  ['e', 'Chancellor', 'Slide like a rook or jump like a knight, as in Capablanca chess.'],
 ]
 
 const fork = (fen: string, from: string, to: string, targets: string[], text: string) => ({ fen, from, to, targets, text })
@@ -118,6 +119,8 @@ const sizedRules = (width: number, height: number): Rules => ({
   enPassant: false,
   castling: false,
 })
+/** A blank 12 x 12 board for Piece forge's previews. */
+const forgeRules = sizedRules(12, 12)
 /** Rules for the 8 x 8 example positions. */
 export const exampleRules = sizedRules(8, 8)
 /** Rules for the 7 x 7 demo boards. */

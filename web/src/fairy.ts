@@ -22,7 +22,17 @@ export type Rules = {
   antichess?: boolean
   /** Racing Kings: no move may give check. */
   noChecks?: boolean
-  family: 'Lab' | 'Classic'
+  /** Atomic: a capture explodes, removing the capturing piece and every non-pawn piece next to it. */
+  atomic?: boolean
+  /** Cylinder: the a- and h-files touch, so pieces wrap around the side edges. */
+  cylinder?: boolean
+  /** Crazyhouse: captured pieces go to the capturer's pocket and can be dropped back on the board. */
+  drops?: boolean
+  /** Marseillais: two moves per turn. White's first turn is one move; a check ends the turn. */
+  doubleMove?: boolean
+  /** The tactical skill the variant trains, shown in the app. */
+  trains?: string
+  family: 'Lab' | 'Classic' | 'Tactics'
   blurb: string
   notes: string[]
 }
@@ -36,6 +46,14 @@ export type Position = {
   half: number
   checks: Record<Side, number>
   seen: string[]
+  /** Crazyhouse pockets: piece letters each side can drop. */
+  pocket?: Record<Side, string>
+  /** Crazyhouse: squares holding promoted pieces, which return to the pocket as pawns. */
+  promoted?: number[]
+  /** Marseillais: the side to move has already made the first move of its turn. */
+  second?: boolean
+  /** Marseillais: this turn has only one move (White's first turn). */
+  single?: boolean
 }
 export type VMove = {
   from: number
@@ -45,6 +63,8 @@ export type VMove = {
   promo?: string
   ep?: boolean
   rook?: [number, number]
+  /** Crazyhouse: a piece dropped from the pocket. from is -1. */
+  drop?: boolean
 }
 
 type Shape = { leaps: [number, number][]; slides: [number, number][]; range: number }
@@ -299,6 +319,98 @@ export const variants: Rules[] = [
       'Draw by stalemate, threefold repetition or the 50-move rule.',
     ],
   },
+  {
+    id: 'atomic',
+    name: 'Atomic',
+    short: '8 × 8',
+    width: 8,
+    height: 8,
+    back: 'rnbqkbnr'.split(''),
+    double: true,
+    enPassant: true,
+    castling: true,
+    promote: ['q', 'r', 'b', 'n'],
+    family: 'Tactics',
+    atomic: true,
+    blurb: 'Every capture explodes. One capture next to the enemy king can end the game.',
+    trains: 'Seeing what a capture does to every square around it, and keeping your own king out of the blast.',
+    notes: [
+      'A capture explodes: the captured piece, the capturing piece and every piece except pawns on the eight squares around it leave the board.',
+      'Blow up the enemy king to win at once, even if your own king is in check.',
+      'Kings cannot capture. A move that would blow up your own king is illegal.',
+      'Kings standing next to each other cannot give check, because neither may capture.',
+      'Habit warning: in normal chess a trade is not a bomb. Count the blast squares before you capture.',
+    ],
+  },
+  {
+    id: 'crazyhouse',
+    name: 'Crazyhouse',
+    short: '8 × 8',
+    width: 8,
+    height: 8,
+    back: 'rnbqkbnr'.split(''),
+    double: true,
+    enPassant: true,
+    castling: true,
+    promote: ['q', 'r', 'b', 'n'],
+    family: 'Tactics',
+    drops: true,
+    blurb: 'Captured pieces change sides and can be dropped back in. Attacks never run out of fuel.',
+    trains: 'Mating attacks and king safety: you count attackers and defenders, including the pieces in each pocket.',
+    notes: [
+      'When you capture a piece it goes to your pocket in your colour.',
+      'Instead of moving, you may drop a pocket piece on any empty square. Pawns may not be dropped on the first or last rank.',
+      'A drop may block a check or give one, and a dropped piece can give checkmate.',
+      'A promoted piece returns to the pocket as a pawn when it is captured.',
+      'Habit warning: in normal chess a sacrifice must pay off on the board. Here the piece comes back to your opponent.',
+      ...common,
+    ],
+  },
+  {
+    id: 'marseillais',
+    name: 'Double move',
+    short: '8 × 8',
+    width: 8,
+    height: 8,
+    back: 'rnbqkbnr'.split(''),
+    double: true,
+    enPassant: false,
+    castling: true,
+    promote: ['q', 'r', 'b', 'n'],
+    family: 'Tactics',
+    doubleMove: true,
+    blurb: 'Marseillais chess: each turn is two moves. Two-move combinations become one turn.',
+    trains: 'Calculating two moves ahead at once, and spotting the double threats your opponent can make in one turn.',
+    notes: [
+      'Each side makes two moves per turn. White’s first turn is a single move, to keep it fair.',
+      'If your first move gives check, your turn ends at once.',
+      'If you are in check, your first move must get out of it. Neither move may leave your king in check.',
+      'No en passant in this version. Castling counts as one move.',
+      ...common,
+    ],
+  },
+  {
+    id: 'cylinder',
+    name: 'Cylinder',
+    short: '8 × 8',
+    width: 8,
+    height: 8,
+    back: 'rnbqkbnr'.split(''),
+    double: true,
+    enPassant: true,
+    castling: true,
+    promote: ['q', 'r', 'b', 'n'],
+    family: 'Tactics',
+    cylinder: true,
+    blurb: 'The a- and h-files touch. Pieces wrap around the side edges, so attacks come from both directions.',
+    trains: 'Board vision: checking lines and forks that wrap around the edge break the habit of treating the side files as walls.',
+    notes: [
+      'The board is a cylinder: the a-file is next to the h-file. Moving off one side brings a piece in on the other.',
+      'Rooks, bishops, queens, knights, kings and pawn captures all wrap. Pieces still stop at the first and last ranks.',
+      'Castling works as in normal chess, without wrapping.',
+      ...common,
+    ],
+  },
 ]
 export const standard: Rules = {
   ...variants.find((v) => v.id === 'threecheck')!,
@@ -352,6 +464,11 @@ export function setup(rules: Rules, back?: string[]): Position {
     seen: [],
   }
   pos.castle = readCastle(pos, rules.castling ? 'KQkq' : '-')
+  if (rules.drops) {
+    pos.pocket = { w: '', b: '' }
+    pos.promoted = []
+  }
+  if (rules.doubleMove) pos.single = true
   pos.seen = [positionKey(pos)]
   return pos
 }
@@ -490,14 +607,17 @@ export function writeCastle(pos: Position) {
 
 /** Reads the board, turn, castling and en passant fields of an 8x8 FEN. */
 export function fromFen(fen: string, rules = standard): Position {
-  const [placement, turn = 'w', castle = '-', ep = '-', half = '0'] = fen.trim().split(/\s+/)
+  const [field, turn = 'w', castle = '-', ep = '-', half = '0'] = fen.trim().split(/\s+/)
+  const { placement, pocket } = splitPocket(field, rules)
   const rows = placement.split('/')
   const board: (Man | null)[] = Array(rules.width * rules.height).fill(null)
+  const promoted: number[] = []
   rows.forEach((row, r) => {
     let x = 0
     const y = rules.height - 1 - r
     for (const ch of row.match(/\d+|./g) ?? []) {
       if (/\d/.test(ch)) x += +ch
+      else if (ch === '~') promoted.push(y * rules.width + x - 1)
       else {
         board[y * rules.width + x] = { type: ch.toLowerCase(), color: ch === ch.toLowerCase() ? 'b' : 'w' }
         x++
@@ -515,8 +635,21 @@ export function fromFen(fen: string, rules = standard): Position {
     seen: [],
   }
   pos.castle = readCastle(pos, castle)
+  if (rules.drops) {
+    pos.pocket = { w: [...pocket].filter((c) => c !== c.toLowerCase()).join('').toLowerCase(), b: [...pocket].filter((c) => c === c.toLowerCase()).join('') }
+    pos.promoted = promoted
+  }
   pos.seen = [positionKey(pos)]
   return pos
+}
+/** Separates a Crazyhouse pocket, written [QRp] after the board or as an extra rank, from the board. */
+export function splitPocket(field: string, rules: Rules) {
+  const bracket = field.match(/^(.*?)\[([a-z]*)\]$/i)
+  if (bracket) return { placement: bracket[1], pocket: bracket[2] }
+  const rows = field.split('/')
+  if (rows.length === rules.height + 1 && /^[a-z]*$/i.test(rows[rules.height]))
+    return { placement: rows.slice(0, rules.height).join('/'), pocket: rows[rules.height] }
+  return { placement: field, pocket: '' }
 }
 export function toFen(pos: Position) {
   const { width: w, height: h } = pos.rules
@@ -531,18 +664,22 @@ export function toFen(pos: Position) {
         if (gap) row += gap
         gap = 0
         row += p.color === 'w' ? p.type.toUpperCase() : p.type
+        if (pos.promoted?.includes(y * w + x)) row += '~'
       }
     }
     rows.push(row + (gap || ''))
   }
-  return [rows.join('/'), pos.turn, writeCastle(pos) || '-', pos.ep < 0 ? '-' : squareName(pos.rules, pos.ep), pos.half, 1].join(' ')
+  const sort = (t: string) => [...t].sort((a, b) => 'qrbnp'.indexOf(a) - 'qrbnp'.indexOf(b)).join('')
+  const pocket = pos.pocket ? '[' + sort(pos.pocket.w).toUpperCase() + sort(pos.pocket.b) + ']' : ''
+  return [rows.join('/') + pocket, pos.turn, writeCastle(pos) || '-', pos.ep < 0 ? '-' : squareName(pos.rules, pos.ep), pos.half, 1].join(' ')
 }
-export const positionKey = (pos: Position) => toFen(pos).split(' ').slice(0, 4).join(' ')
+export const positionKey = (pos: Position) => toFen(pos).split(' ').slice(0, 4).join(' ') + (pos.second ? ' 2' : '')
 
 /** Does the piece on `from` attack `to`, given the current blockers? Pawns attack diagonally forward. */
 export function attacks(pos: Position, from: number, to: number) {
   const p = pos.board[from]
   if (!p || from === to) return false
+  if (pos.rules.cylinder) return wrapAttacks(pos, from, to)
   const w = pos.rules.width
   const fx = from % w,
     fy = Math.floor(from / w),
@@ -560,6 +697,29 @@ export function attacks(pos: Position, from: number, to: number) {
   for (let k = 1; k < n; k++) if (pos.board[(fy + sy * k) * w + fx + sx * k]) return false
   return true
 }
+/** attacks() on a cylinder board, where files wrap around. */
+function wrapAttacks(pos: Position, from: number, to: number) {
+  const p = pos.board[from]!
+  const { width: w, height: h } = pos.rules
+  const fx = from % w,
+    fy = Math.floor(from / w),
+    tx = to % w,
+    ty = Math.floor(to / w)
+  const dx = (tx - fx + w) % w
+  if (p.type === 'p') return (dx === 1 || dx === w - 1) && ty - fy === (p.color === 'w' ? 1 : -1)
+  const s = shapes[p.type]
+  if (s.leaps.some(([a, b]) => (fx + a + w * 4) % w === tx && fy + b === ty)) return true
+  for (const [a, b] of s.slides)
+    for (let k = 1; k <= s.range; k++) {
+      const y = fy + b * k
+      if (y < 0 || y >= h) break
+      const t = y * w + ((fx + a * k) % w + w) % w
+      if (t === from) break
+      if (t === to) return true
+      if (pos.board[t]) break
+    }
+  return false
+}
 export function attackers(pos: Position, sq: number, by: Side) {
   const out: number[] = []
   pos.board.forEach((p, i) => {
@@ -567,8 +727,33 @@ export function attackers(pos: Position, sq: number, by: Side) {
   })
   return out
 }
+/** In Atomic a king never captures, so it attacks nothing, and a square next to the enemy king is safe. */
 export const attacked = (pos: Position, sq: number, by: Side) =>
-  pos.board.some((p, i) => p?.color === by && attacks(pos, i, sq))
+  pos.rules.atomic
+    ? !touchesKing(pos, sq, by) && pos.board.some((p, i) => p?.color === by && p.type !== 'k' && attacks(pos, i, sq))
+    : pos.board.some((p, i) => p?.color === by && attacks(pos, i, sq))
+/**
+ * Whether a square the castling king crosses is attacked. In Atomic, as in python-chess and
+ * lichess, squares next to the enemy king are safe, attacks are seen through the king's start
+ * square, and the landing square is tested with the rook already on its new square.
+ */
+function pathAttacked(pos: Position, sq: number, by: Side, rook: [number, number], last: boolean) {
+  if (!pos.rules.atomic) return attacked(pos, sq, by)
+  const k = kingOf(pos, other(by))
+  const board = pos.board.slice()
+  const r = board[rook[0]]
+  board[k] = null
+  if (last) {
+    board[rook[0]] = null
+    board[rook[1]] = r
+  }
+  return attacked({ ...pos, board }, sq, by)
+}
+function touchesKing(pos: Position, sq: number, c: Side) {
+  const k = kingOf(pos, c)
+  const w = pos.rules.width
+  return k >= 0 && Math.abs((k % w) - (sq % w)) <= 1 && Math.abs(Math.floor(k / w) - Math.floor(sq / w)) <= 1
+}
 export const kingOf = (pos: Position, c: Side) => pos.board.findIndex((p) => p?.type === 'k' && p.color === c)
 export function inCheck(pos: Position, c = pos.turn) {
   const k = kingOf(pos, c)
@@ -583,7 +768,9 @@ export function reach(pos: Position, from: number) {
   const x = from % w,
     y = Math.floor(from / w)
   const out: number[] = []
-  const inside = (a: number, b: number) => a >= 0 && b >= 0 && a < w && b < h
+  const wrap = !!pos.rules.cylinder
+  const inside = (a: number, b: number) => (wrap || (a >= 0 && a < w)) && b >= 0 && b < h
+  const at = (a: number, b: number) => b * w + (((a % w) + w) % w)
   if (p.type === 'p') {
     const dir = p.color === 'w' ? 1 : -1
     const one = (y + dir) * w + x
@@ -596,7 +783,7 @@ export function reach(pos: Position, from: number) {
     }
     for (const sx of [-1, 1]) {
       if (!inside(x + sx, y + dir)) continue
-      const t = (y + dir) * w + x + sx
+      const t = at(x + sx, y + dir)
       if ((pos.board[t] && pos.board[t]!.color !== p.color) || t === pos.ep) out.push(t)
     }
     return out
@@ -604,13 +791,13 @@ export function reach(pos: Position, from: number) {
   const s = shapes[p.type]
   for (const [a, b] of s.leaps)
     if (inside(x + a, y + b)) {
-      const t = (y + b) * w + x + a
-      if (pos.board[t]?.color !== p.color) out.push(t)
+      const t = at(x + a, y + b)
+      if (pos.board[t]?.color !== p.color && !out.includes(t)) out.push(t)
     }
   for (const [a, b] of s.slides)
     for (let k = 1; k <= s.range && inside(x + a * k, y + b * k); k++) {
-      const t = (y + b * k) * w + x + a * k
-      if (pos.board[t]?.color === p.color) break
+      const t = at(x + a * k, y + b * k)
+      if (t === from || pos.board[t]?.color === p.color) break
       if (!out.includes(t)) out.push(t)
       if (pos.board[t]) break
     }
@@ -626,6 +813,7 @@ function pseudo(pos: Position) {
       const target = pos.board[to]
       const ep = p.type === 'p' && to === pos.ep && !target
       const base: VMove = { from, to, piece: p.type, captured: ep ? 'p' : target?.type, ep: ep || undefined }
+      if (pos.rules.atomic && p.type === 'k' && base.captured) continue
       const last = Math.floor(to / w) === (p.color === 'w' ? h - 1 : 0)
       if (p.type === 'p' && last) for (const promo of pos.rules.promote) moves.push({ ...base, promo })
       else moves.push(base)
@@ -652,18 +840,27 @@ function pseudo(pos: Position) {
       for (let i = Math.min(...span); i <= Math.max(...span); i++) if (i !== k && i !== rook && pos.board[i]) clear = false
       const step = Math.sign(to - k)
       for (let i = k; clear; i += step) {
-        if (attacked(pos, i, enemy)) clear = false
+        if (pathAttacked(pos, i, enemy, [rook, rookTo], i === to)) clear = false
         if (i === to) break
       }
       if (clear) moves.push({ from: k, to, piece: 'k', rook: [rook, rookTo] })
     }
   }
+  // Crazyhouse drops: any pocket piece on any empty square, but no pawns on the first or last rank.
+  const pocket = pos.pocket?.[pos.turn]
+  if (pocket)
+    for (const piece of new Set(pocket))
+      pos.board.forEach((sq, to) => {
+        const y = Math.floor(to / w)
+        if (!sq && !(piece === 'p' && (y === 0 || y === h - 1))) moves.push({ from: -1, to, piece, drop: true })
+      })
   return moves
 }
 
 export function apply(pos: Position, m: VMove, record = true): Position {
   const { width: w } = pos.rules
   const board = pos.board.slice()
+  if (m.drop) return finish(pos, m, board, pos.castle, -1, record)
   const p = board[m.from]!
   if (m.rook) {
     // Lift both pieces before placing either: in Chess960 they may land on each other's squares.
@@ -677,6 +874,17 @@ export function apply(pos: Position, m: VMove, record = true): Position {
     board[m.from] = null
   }
   if (m.ep) board[m.to + (p.color === 'w' ? -w : w)] = null
+  // Atomic: the capturing piece and every non-pawn piece around the target square explode.
+  if (pos.rules.atomic && m.captured) {
+    const tx = m.to % w,
+      ty = Math.floor(m.to / w)
+    board[m.to] = null
+    for (let y = ty - 1; y <= ty + 1; y++)
+      for (let x = tx - 1; x <= tx + 1; x++) {
+        if (x < 0 || y < 0 || x >= w || y >= pos.rules.height) continue
+        if (board[y * w + x] && board[y * w + x]!.type !== 'p') board[y * w + x] = null
+      }
+  }
   let castle = pos.castle
   if (castle) {
     if (p.type === 'k') castle = castle.replace(p.color === 'w' ? /[A-L]/g : /[a-l]/g, '')
@@ -688,24 +896,72 @@ export function apply(pos: Position, m: VMove, record = true): Position {
         return m.from !== sq && m.to !== sq
       })
       .join('')
+    // Atomic explosions can remove a king or rook without either moving.
+    if (pos.rules.atomic && m.captured)
+      castle = [...castle]
+        .filter((letter) => {
+          const c: Side = letter === letter.toUpperCase() ? 'w' : 'b'
+          const sq = backRank(pos.rules, c) * w + letter.toLowerCase().charCodeAt(0) - 97
+          return board[sq]?.type === 'r' && board[sq]?.color === c && kingOf({ ...pos, board }, c) >= 0
+        })
+        .join('')
   }
   // Record an en passant square only when an enemy pawn could use it, as FEN does.
   const x = m.to % w
+  const cyl = pos.rules.cylinder
   const ep =
+    pos.rules.enPassant &&
     p.type === 'p' &&
     Math.abs(m.to - m.from) === 2 * w &&
-    [x - 1, x + 1].some((f) => f >= 0 && f < w && board[m.to - x + f]?.type === 'p' && board[m.to - x + f]?.color !== p.color)
+    [x - 1, x + 1].some((f) => {
+      if (cyl) f = (f + w) % w
+      return f >= 0 && f < w && board[m.to - x + f]?.type === 'p' && board[m.to - x + f]?.color !== p.color
+    })
       ? (m.to + m.from) / 2
       : -1
+  return finish(pos, m, board, castle, ep, record)
+}
+
+/** Shared end of apply(): pockets, promoted marks, the move clock, whose turn it is, and the record. */
+function finish(pos: Position, m: VMove, board: (Man | null)[], castle: string, ep: number, record = true): Position {
+  const w = pos.rules.width
   const next: Position = {
     rules: pos.rules,
     board,
     turn: other(pos.turn),
     ep,
     castle,
-    half: p.type === 'p' || m.captured ? 0 : pos.half + 1,
+    half: m.piece === 'p' || m.captured ? 0 : pos.half + 1,
     checks: pos.checks,
     seen: pos.seen,
+  }
+  if (pos.pocket) {
+    const pocket = { ...pos.pocket }
+    let promoted = pos.promoted ?? []
+    if (m.drop) {
+      board[m.to] = { type: m.piece, color: pos.turn }
+      pocket[pos.turn] = pocket[pos.turn].replace(m.piece, '')
+    } else {
+      const taken = m.ep ? m.to + (pos.turn === 'w' ? -w : w) : m.to
+      if (m.captured) pocket[pos.turn] += promoted.includes(taken) ? 'p' : m.captured
+      promoted = promoted.filter((sq) => sq !== taken && sq !== m.to)
+      const moved = (sq: number, to: number) => (promoted = promoted.map((s) => (s === sq ? to : s)))
+      if (m.rook) {
+        const king = promoted.includes(m.from),
+          rook = promoted.includes(m.rook[0])
+        promoted = promoted.filter((sq) => sq !== m.from && sq !== m.rook![0])
+        if (king) promoted.push(m.to)
+        if (rook) promoted.push(m.rook[1])
+      } else moved(m.from, m.to)
+      if (m.promo) promoted = [...promoted, m.to]
+    }
+    next.pocket = pocket
+    next.promoted = promoted
+  }
+  // Marseillais: the mover keeps the turn after a first move that gives no check.
+  if (pos.rules.doubleMove && !pos.single && !pos.second && !inCheck(next, other(pos.turn))) {
+    next.turn = pos.turn
+    next.second = true
   }
   if (record) {
     if (!pos.rules.antichess && inCheck(next)) next.checks = { ...pos.checks, [pos.turn]: pos.checks[pos.turn] + 1 }
@@ -718,10 +974,17 @@ export function legal(pos: Position, from?: number) {
   let moves = pseudo(pos)
   if (pos.rules.antichess) {
     if (moves.some((m) => m.captured)) moves = moves.filter((m) => m.captured)
-  } else
+  } else if (pos.rules.atomic)
+    // Atomic: never blow up your own king; blowing up the enemy king wins even out of check.
     moves = moves.filter((m) => {
       const next = apply(pos, m, false)
-      return !inCheck(next, pos.turn) && !(pos.rules.noChecks && inCheck(next))
+      if (kingOf(next, pos.turn) < 0) return false
+      return kingOf(next, other(pos.turn)) < 0 || !inCheck(next, pos.turn)
+    })
+  else
+    moves = moves.filter((m) => {
+      const next = apply(pos, m, false)
+      return !inCheck(next, pos.turn) && !(pos.rules.noChecks && inCheck(next, other(pos.turn)))
     })
   return from === undefined ? moves : moves.filter((m) => m.from === from)
 }
@@ -743,6 +1006,9 @@ export function status(pos: Position): Status {
       if (pos.checks[c] >= target) return { over: true, winner: c, reason: 'third check' }
   }
   const { goal, antichess } = pos.rules
+  if (pos.rules.atomic)
+    for (const c of ['w', 'b'] as Side[])
+      if (kingOf(pos, c) < 0) return { over: true, winner: other(c), reason: 'blowing up the king' }
   if (goal === 'hill')
     for (const c of ['w', 'b'] as Side[]) if (onHill(pos, c)) return { over: true, winner: c, reason: 'reaching the hill' }
   if (goal === 'horde' && !pos.board.some((p) => p?.color === 'w'))
@@ -774,7 +1040,8 @@ export function status(pos: Position): Status {
 export function san(pos: Position, m: VMove) {
   const name = squareName.bind(null, pos.rules)
   let text: string
-  if (m.rook) text = m.rook[0] > m.from ? 'O-O' : 'O-O-O'
+  if (m.drop) text = m.piece.toUpperCase() + '@' + name(m.to)
+  else if (m.rook) text = m.rook[0] > m.from ? 'O-O' : 'O-O-O'
   else if (m.piece === 'p') text = (m.captured ? fileName(m.from % pos.rules.width) + 'x' : '') + name(m.to) + (m.promo ? '=' + m.promo.toUpperCase() : '')
   else {
     const rivals = legal(pos).filter((o) => o.piece === m.piece && o.to === m.to && o.from !== m.from)
@@ -789,7 +1056,9 @@ export function san(pos: Position, m: VMove) {
     text = (m.piece === 'e' ? 'C' : m.piece.toUpperCase()) + hint + (m.captured ? 'x' : '') + name(m.to)
   }
   const next = apply(pos, m)
-  if (!pos.rules.antichess && inCheck(next)) text += status(next).winner === pos.turn && status(next).reason === 'checkmate' ? '#' : '+'
+  const end = status(next)
+  if (end.winner === pos.turn && (end.reason === 'checkmate' || end.reason === 'blowing up the king')) text += '#'
+  else if (!pos.rules.antichess && inCheck(next, other(pos.turn))) text += '+'
   return text
 }
 
@@ -808,6 +1077,7 @@ function evaluate(pos: Position) {
     if (p.type === 'k') v -= centre * 3 * (pos.board.filter(Boolean).length > 12 ? -1 : 1)
     score += p.color === 'w' ? v : -v
   })
+  if (pos.pocket) for (const c of ['w', 'b'] as Side[]) for (const t of pos.pocket[c]) score += (c === 'w' ? 1 : -1) * values[t] * 90
   if (pos.rules.antichess) score = -score
   if (pos.rules.checks) score += (pos.checks.w - pos.checks.b) * 220
   for (const c of ['w', 'b'] as Side[]) {
@@ -827,7 +1097,7 @@ function order(moves: VMove[]) {
 function search(pos: Position, depth: number, alpha: number, beta: number, budget: { nodes: number }): number {
   budget.nodes--
   const r = pos.rules
-  const st = r.checks || r.goal || r.antichess ? status(pos) : undefined
+  const st = r.checks || r.goal || r.antichess || r.atomic ? status(pos) : undefined
   if (st?.over) return st.winner ? (st.winner === pos.turn ? 99999 + depth : -99999 - depth) : 0
   const moves = legal(pos)
   if (!moves.length) return r.antichess ? 99999 : inCheck(pos) ? -99999 - depth : 0
@@ -838,7 +1108,7 @@ function search(pos: Position, depth: number, alpha: number, beta: number, budge
     if (best >= beta) return best
     alpha = Math.max(alpha, best)
     for (const m of order(moves.filter((m) => m.captured || m.promo))) {
-      const v = -search(apply(pos, m), depth - 1, -beta, -alpha, budget)
+      const v = child(apply(pos, m), pos, depth - 1, alpha, beta, budget)
       if (v > best) best = v
       if (v > alpha) alpha = v
       if (alpha >= beta) break
@@ -847,18 +1117,22 @@ function search(pos: Position, depth: number, alpha: number, beta: number, budge
   }
   let best = -Infinity
   for (const m of order(moves)) {
-    const v = -search(apply(pos, m), depth - 1, -beta, -alpha, budget)
+    const v = child(apply(pos, m), pos, depth - 1, alpha, beta, budget)
     if (v > best) best = v
     if (v > alpha) alpha = v
     if (alpha >= beta) break
   }
   return best
 }
+/** Scores a child from the parent's side: in Double move the same side may move again. */
+function child(next: Position, pos: Position, depth: number, alpha: number, beta: number, budget: { nodes: number }) {
+  return next.turn === pos.turn ? search(next, depth, alpha, beta, budget) : -search(next, depth, -beta, -alpha, budget)
+}
 export function botMove(pos: Position, level = 2, random = Math.random): VMove | undefined {
   const moves = order(legal(pos))
   if (!moves.length) return
   const budget = { nodes: level >= 3 ? 60000 : 20000 }
-  const scored = moves.map((m) => ({ m, v: -search(apply(pos, m), level - 1, -Infinity, Infinity, budget) }))
+  const scored = moves.map((m) => ({ m, v: child(apply(pos, m), pos, level - 1, -Infinity, Infinity, budget) }))
   const top = Math.max(...scored.map((s) => s.v))
   // Level 1 sometimes misses a better move; higher levels pick among the best few.
   const slack = level === 1 ? 120 : 8
@@ -869,13 +1143,17 @@ export function botMove(pos: Position, level = 2, random = Math.random): VMove |
 /** Checks a pasted position against a variant's board size and kings before loading it. */
 export function readPosition(text: string, rules: Rules): Position | string {
   const fields = text.trim().split(/\s+/)
-  const rows = (fields[0] ?? '').split('/')
+  const { placement, pocket } = splitPocket(fields[0] ?? '', rules)
+  if (pocket && !rules.drops) return 'Only Crazyhouse positions have a pocket.'
+  if (!/^[pnbrq]*$/i.test(pocket)) return 'A pocket holds only pawns, knights, bishops, rooks and queens.'
+  const rows = placement.split('/')
   if (rows.length !== rules.height) return 'This board needs ' + rules.height + ' ranks separated by /.'
   for (const row of rows) {
     const tokens = row.match(/\d+|./g) ?? []
     let n = 0
     for (const t of tokens) {
       if (/\d/.test(t)) n += +t
+      else if (t === '~' && rules.drops) continue
       else if (!/[pnbrqkwdctae]/i.test(t)) return 'Unknown piece letter "' + t + '".'
       else n++
     }

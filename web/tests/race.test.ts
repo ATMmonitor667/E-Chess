@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { puzzles, type Drill } from '../src/chess'
 import {
+  addRun,
   attempt,
   deal,
   elapsed,
@@ -9,6 +10,7 @@ import {
   finish,
   ladder,
   ratingStep,
+  readRecords,
   start,
   summary,
   target,
@@ -98,6 +100,31 @@ test('another checkmate counts, a promotion needs the right piece, illegal input
 
 test('running out of puzzles ends the run', () => {
   assert.equal(deal(start('five'), undefined, 0).over, 'empty')
+})
+
+test('best scores are kept per mode, with the last 50 runs', () => {
+  const run = (mode: Race['mode'], score: number): Race => ({ ...start(mode), score, over: 'time' })
+  let records = readRecords(null)
+  let added = addRun(records, run('three', 5), 1)
+  assert.equal(added.best, true)
+  added = addRun(added.records, run('three', 5), 2)
+  assert.equal(added.best, false, 'an equal score is not a new best')
+  added = addRun(added.records, run('five', 2), 3)
+  assert.deepEqual(added.records.best, { three: 5, five: 2 })
+  records = added.records
+  assert.equal(addRun(records, run('five', 0), 4).records, records, 'a run with no answers is not saved')
+  assert.equal(addRun(records, start('five'), 4).records, records, 'an unfinished run is not saved')
+  for (let i = 0; i < 60; i++) records = addRun(records, run('five', 1), i).records
+  assert.equal(records.runs.length, 50)
+  assert.equal(records.best.three, 5)
+  assert.deepEqual(readRecords(JSON.stringify(records)), records)
+})
+
+test('damaged saved results do not break the racer', () => {
+  const empty = { best: {}, runs: [] }
+  for (const text of ['', '{', '7', '[]', '{"best":7,"runs":{}}', '{"best":{"three":"9"},"runs":[null,{}]}'])
+    assert.deepEqual(readRecords(text), empty)
+  assert.deepEqual(readRecords('{"best":{"three":9,"other":3}}').best, { three: 9 })
 })
 
 // A repeatable random source, so a failure can be replayed.

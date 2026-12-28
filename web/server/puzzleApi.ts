@@ -15,7 +15,14 @@ export type PuzzleRow = {
   url: string
   opening: string
 }
-export type PuzzleQuery = { min?: number; max?: number; motif?: string; seen?: string[]; limit?: number }
+export type PuzzleQuery = {
+  min?: number
+  max?: number
+  motif?: string
+  seen?: string[]
+  limit?: number
+  source?: string
+}
 export type PuzzleResult = { total: number; unseen: number; rows: PuzzleRow[] }
 
 export const defaultPath = process.env.PUZZLE_DB ?? 'data/puzzles.sqlite'
@@ -24,11 +31,12 @@ const maxBody = 1_000_000
 export function parseQuery(value: unknown): Required<PuzzleQuery> {
   const q = (value ?? {}) as PuzzleQuery
   if (typeof q !== 'object' || Array.isArray(q)) throw Error('Expected an object')
-  const { min = 0, max = 9999, motif = '', seen = [], limit = 20 } = q
+  const { min = 0, max = 9999, motif = '', seen = [], limit = 20, source = '' } = q
   if (![min, max, limit].every(Number.isInteger)) throw Error('Expected whole numbers')
   if (typeof motif !== 'string') throw Error('Expected a theme name')
+  if (!['', 'lichess', 'game'].includes(source)) throw Error('Expected a puzzle source')
   if (!Array.isArray(seen) || !seen.every((s) => typeof s === 'string')) throw Error('Expected puzzle ids')
-  return { min, max, motif, seen, limit: Math.max(1, Math.min(50, limit)) }
+  return { min, max, motif, seen, source, limit: Math.max(1, Math.min(50, limit)) }
 }
 
 export function openPuzzles(path = defaultPath) {
@@ -43,7 +51,9 @@ export function openPuzzles(path = defaultPath) {
   )
   return {
     query(q: PuzzleQuery): PuzzleResult {
-      const { limit, seen, ...rest } = parseQuery(q)
+      const { limit, seen, source, ...rest } = parseQuery(q)
+      // The local database holds only Lichess puzzles.
+      if (source === 'game') return { total: 0, unseen: 0, rows: [] }
       const filter = { ...rest, seen: JSON.stringify(seen) }
       const { total, unseen } = count.get(filter) as { total: number; unseen: number }
       return { total, unseen, rows: select.all({ ...filter, limit }) as unknown as PuzzleRow[] }
