@@ -214,35 +214,44 @@ Starts from the merged wave 1 branch. A3 and B4 need D0. A4 and B4 need G1.
 
 # Wave 3: finish
 
-Starts from the merged wave 2 branch.
+Waves 1 and 2 are merged. Start each lane from the latest `claude/project-thread-sgb5t1`. The three tickets do not depend on each other and share no source files.
+
+What changed since the first draft: the app already reads Supabase directly, 870 tactics from real games are in the database, there are 14 variants instead of 10, and the racer uses Lichess puzzles only because the game ratings are estimates.
 
 ## A5. Check the hosted copy (S)
 
-**Lane** A · **Depends on** A4 · **Files** `src/library.ts`, `vite.config.ts` if needed, `server/puzzleApi.ts`
+**Lane** A · **Depends on** A4 (merged) · **Files** `src/library.ts`, `src/Training.tsx`, `src/Exercise.tsx`, `vite.config.ts` if needed
 
-- D0 already makes the app read Supabase directly. Prove that a built copy with no local server does so, and falls back to the bundled 128. Fix what fails.
-- Only the browser-safe key may be in the build. Search `dist/` for the database address with password and for any secret key.
+- Serve `dist/` as plain files, with no local puzzle server. Tactics and the racer must load from Supabase.
+- With the network blocked, both must run on the bundled 128 puzzles. The app retries the database after 30 seconds; check that it recovers when the network returns.
+- Build once without `.env.local` too. That copy must work on the bundled puzzles.
+- Changing a trainer filter sends the same database query two or three times. Send it once.
+- Search all of `dist/` for a database password, connection string or secret key. The browser-safe key is allowed.
 - Do not publish anything. Hosting is Rahat's decision.
 
-**Done when** `dist/` served as plain files loads database puzzles, works with the network blocked, and contains no secret.
+**Done when** all three setups work, one filter change sends one query for that filter, and the build contains no secret.
 
 ## B6. Tune the climb, phone and keyboard (M)
 
-**Lane** B · **Depends on** B5 · **Files** `src/race.ts`, `src/Racer.tsx`, `src/racer.css`
+**Lane** B · **Depends on** B5 (merged) · **Files** `src/race.ts`, `src/Racer.tsx`, `src/racer.css`, `tests/race.test.ts`
 
-- Play real runs in each mode and adjust the start and step from B2. Record the final numbers and why.
+- Check the climb in every mode: starts at 400 and rises 40 per solve. Change it only with a reason, and record the final numbers.
+- The database has 425 Lichess puzzles from 2800 to 2999 and none higher. The climb reaches 3000 after 65 solves, so check that a longer Survival run keeps going.
 - On a phone, the board, score, clock and strikes fit without scrolling.
-- Slow network: the clock must not run while a puzzle is loading.
+- The clock is meant to rest between puzzles. Prove it does not run while one is loading on a slow connection.
+- Keep `source: 'lichess'` in the puzzle request.
 
 **Done when** a run works at 375 px wide, by keyboard alone, and on a slowed connection.
 
 ## C6. Bot and rules sweep (M)
 
-**Lane** C · **Depends on** C5 · **Files** `src/fairy.ts`, tests
+**Lane** C · **Depends on** C5 (merged) · **Files** `src/fairy.ts`, `src/Variants.tsx` for fixes, `tests/fairy.test.ts`, `tests/tactics.test.ts`
 
-- Let the bot play itself from shuffled starts in every variant. Every move must be legal and every game must end or reach a move limit.
-- Report White and Black results per variant. This is a check for broken setups, not proof of balance.
-- Measure bot reply time on the 12 × 10 board.
-- Keep the committed test under a minute; run the larger sweep once and report it.
+- Let the bot play itself in all 14 variants, from standard and shuffled starts. Every move must be legal, and every game must end or reach a move limit.
+- Look hardest at Atomic, Crazyhouse, Double move and Cylinder. They are the newest, and nobody has played full bot games of them in the app yet. Play one of each in the browser.
+- Report White and Black results per variant. This finds broken setups; it does not prove balance.
+- Measure the bot's reply time on the 12 × 10 board and in Crazyhouse, where drops add many moves.
+- The "500 shuffled starts" test takes about 20 seconds of the suite. Make it faster without checking fewer starts or rules.
+- Keep the committed sweep under a minute. Run the larger one once and report it.
 
 **Done when** the sweep finds no illegal move or crash, and any lopsided variant is named in the hand-off note.

@@ -39,6 +39,8 @@ The interface uses local shadcn/ui components, Tailwind CSS and original SVG art
 
 Click or drag pieces, or enter SAN such as `Nf3`, `O-O` or `c8=Q`. Coordinate notation also works. Right-click squares to mark threats. Every move is judged as soon as it is played. Typed moves are judged when you press Enter. Tactics practice plays the reference reply automatically. Calculate mode adds another candidate, a predicted line and optional visualization. It is checked when you choose the evaluation of the final position.
 
+**Tactics racer** gives you puzzles that get harder until time runs out or you miss three. It starts at rating 400 and rises 40 per solve. It uses Lichess puzzles only. Best scores stay in this browser, apart from training progress.
+
 Openings cover 17 lines: three Vienna lines, three replies each to the Sicilian and the French and two to the Caro-Kann for White, and six Caro-Kann lines for Black. **Learn** explains every move, the plans of both sides and why common mistakes fail. **Drill** plays the opponent's moves and judges yours at once. **Explore** is a free board that names the position and shows your repertoire move in it.
 
 A line recalled without a miss or hint returns after 3, 7, 14, 30 and then 60 days. A miss brings it back the next day. Practicing early does not extend the interval. Due lines come first, the least known leading, followed by new lines. Positions are matched by the first four canonical FEN fields, so transpositions share names, repertoire moves and notes. Names and ECO codes follow the CC0 [Lichess opening list](https://github.com/lichess-org/chess-openings) for positions near the repertoire. The explanations are original.
@@ -75,7 +77,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 
 Both values are public and end up in the browser bundle. Never put a secret key or `DATABASE_URL` in this file. The ids of puzzles already tried are sent with each request so that they can be skipped, and are not stored.
 
-The project is shared with Master Leeter. E-Chess owns only the objects named `chess_*`, defined in supabase/chess-puzzles.sql: one table and the function `chess_puzzles_pick(min_rating, max_rating, motif, seen, max_rows)`. Browser roles can read them and cannot write. `source` is `lichess` or `game`, so positions from other games can be added later. Use `fetchPuzzles` in src/library.ts to request a rating range.
+The project is shared with Master Leeter. E-Chess owns only the objects named `chess_*`, defined in supabase/chess-puzzles.sql: one table and the function `chess_puzzles_pick(min_rating, max_rating, motif, seen, max_rows)`. Browser roles can read them and cannot write. `source` is `lichess` or `game`, and an optional `origin` argument picks one of them. Use `fetchPuzzles` in src/library.ts to request a rating range.
 
 The importer keeps up to 4,000 puzzles per 100 rating points from 400 up, including one-move solutions, and replays each one. It writes in one transaction and stops if the database would pass 250 MB, half of the free plan's 500 MB. The input is the first 64 MB of the December 2026 dump, SHA-256 `f08fe9990cd2bb5b867cfc29fc24e4bef88b8b7c0df93d3bd5712f5e0be0eaed`. `DATABASE_URL` is read from Master Leeter's own env file and never copied here. Leave out `--write` for a dry run.
 
@@ -84,10 +86,25 @@ curl --fail --location --range 0-67108863 -o sample-64mb.csv.zst https://databas
 node --env-file=../../Master_Leeter/apps/api/.env.local scripts/supabase-puzzles.mjs sample-64mb.csv.zst --write
 ```
 
+### Tactics from other games
+
+The database also holds 870 tactics found in 2,000 rated Lichess games from November 2026 (CC0). Their ratings are estimates, typically off by 300 to 400 points, so the trainer shows them as "about". To add more, starting from a monthly game dump:
+
+```sh
+node scripts/sample-games.mjs lichess_db_standard_rated.pgn.zst games.pgn
+node scripts/game-tactics.mjs games.pgn tactics.json
+node scripts/estimate-rating.mjs apply tactics.json
+node --env-file=../../Master_Leeter/apps/api/.env.local scripts/upload-game-tactics.mjs tactics.json --write
+```
+
+You can also pass your own PGN file of finished games to the second command. Leave out `--write` for a dry run.
+
+### Refresh the local SQLite copy
+
 For an updated export, decompress it first and pass the CSV file instead. The importer streams rows into a prepared SQLite database, replaces its puzzle table contents and writes a fresh src/puzzles.json. Pass a second path to write a different database. Review the new selection and run the tests before release. Keep raw exports, SQLite files and personal PGNs outside version control.
 
 ## Boundaries
 
 Stockfish.js [v19.0.2 source and build scripts](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) are provided upstream. This app distributes the unmodified Lite single-threaded build with its GPLv3 notice at /engine/Copying.txt. The engine is isolated from variant previews. Sparring skill levels are engine settings. Bounded analysis is approximate. Comparison uses a 45 centipawn tolerance and flags close decisions under 100 centipawns for review. Further notices are at /notices.txt.
 
-Piece forge previews Wizard, Dragon, Courier and Tower Knight movement. Variant games include Wizard Board, Dragon Board, Mini 6 × 6, Three-check sprint and Tactical Chess960. These use experimental local rules and a separate bot. Creative modes include five short composition and vision games. Leela, online multiplayer, account sync, live opening explorer statistics and tournament scouting remain outside this build.
+Piece forge previews Wizard, Dragon, Courier, Tower Knight, Archbishop and Chancellor movement. There are 14 variant games: Wizard Board, Dragon Board, Mini 6 × 6, Three-check sprint, Tactical Chess960, Capablanca, King of the Hill, Horde, Antichess, Racing Kings, Atomic, Crazyhouse, Double move and Cylinder. Each can start from a shuffled position, and those with new pieces explain them. These use experimental local rules and a separate bot. Creative modes include five short composition and vision games. Leela, online multiplayer, account sync, live opening explorer statistics and tournament scouting remain outside this build.

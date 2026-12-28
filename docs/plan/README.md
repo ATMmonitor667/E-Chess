@@ -5,6 +5,8 @@ Written 2026-12-27 against commit `29f39d9` plus the uncommitted work then in `w
 - [TICKETS.md](TICKETS.md): every ticket, with files, steps and what done looks like
 - [MERGE-WAVE-1.md](MERGE-WAVE-1.md), [MERGE-WAVE-2.md](MERGE-WAVE-2.md), [MERGE-WAVE-3.md](MERGE-WAVE-3.md): merge order and what to watch for
 
+**Status:** waves 1 and 2 are merged into `claude/project-thread-sgb5t1`. Gates D0 and G1 are met. Wave 3 is next. The sections below describe the starting point and were not rewritten.
+
 ## What is being built
 
 | Asked for | Already there | Missing |
@@ -87,7 +89,7 @@ Then in each worktree's `web/`: run `npm ci`, and use the lane's own port.
 - `data/puzzles.sqlite` is not in git. Set `PUZZLE_DB` to the main folder's copy; it is opened read-only.
 - Files ignored by git, including `.env*`, do not reach a worktree. Only A3 needs write access to Supabase. Lanes B and C must not copy that credential. From wave 2, lanes A and B need the two browser-safe lines, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, in their own `web/.env.local`.
 - A worktree starts from a commit, so it does not contain the uncommitted openings, voice or Supabase work. That is why wave 1 stays off those files.
-- Start wave 2 and wave 3 lanes from the merged integration branch, not from `29f39d9`.
+- Start wave 2 and wave 3 lanes from the merged branch, not from `29f39d9`. For wave 3, bring each existing lane branch up to date with `git merge claude/project-thread-sgb5t1`.
 
 ## Rules for every ticket
 
