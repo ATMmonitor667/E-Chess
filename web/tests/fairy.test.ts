@@ -247,8 +247,7 @@ test('500 shuffled starts per variant follow the table and survive save and load
     const w = rules.width,
       h = rules.height
     const seen = new Set<string>()
-    // The ticket's table needs 500 each; the later tactics variants share the same 8 x 8 shuffle.
-    for (let i = 0; i < (rules.family === 'Tactics' ? 100 : 500); i++) {
+    for (let i = 0; i < 500; i++) {
       const pos = shuffledStart(rules, random)
       const fen = toFen(pos)
       seen.add(fen.split(' ')[0])
