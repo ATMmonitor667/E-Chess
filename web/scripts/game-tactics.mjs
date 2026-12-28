@@ -88,11 +88,19 @@ export async function* splitGames(lines) {
   if (inMoves) yield game.join('\n')
 }
 
+// Lichess stores its own analysis as [%eval 0.35] or [%eval #-3], always from White's side.
+export function readEval(comment = '') {
+  const [, mate, n] = comment.match(/\[%eval (#?)(-?\d+(?:\.\d+)?)/) ?? []
+  if (n === undefined) return
+  return mate ? (n.startsWith('-') ? -MATE - +n : MATE - +n) : Math.round(+n * 100)
+}
+
 // Returns nothing for unfinished games, other variants and games that do not replay legally.
 export function readGame(pgn) {
   const board = new Chess()
   try {
-    board.loadPgn(pgn.trim())
+    // chess.js refuses two comments in a row, which Lichess sometimes writes.
+    board.loadPgn(pgn.trim().replace(/\}\s*\{/g, ' '))
   } catch {
     return
   }
@@ -101,8 +109,13 @@ export function readGame(pgn) {
   if (!moves.length || moves.some((m) => m.san === '--')) return
   if (!['1-0', '0-1', '1/2-1/2'].includes(Result) && !board.isGameOver()) return
   if (Variant && !/^(standard|from position)$/i.test(Variant)) return
+  const notes = new Map(board.getComments().map((c) => [c.fen, c.comment]))
+  const evals = moves.map((m) => readEval(notes.get(m.after)))
+  // The last move may have no score, because the game can end there.
+  const analysed = evals.slice(0, -1).every((cp) => cp !== undefined)
   return {
     moves: moves.map((m) => ({ before: m.before, after: m.after, lan: m.lan })),
+    evals: moves.length > 1 && analysed ? evals : undefined,
     url: [Site, Link].find((s) => /^https:\/\/\S+$/.test(s)) ?? '',
     opening: /^\?*$/.test(Opening) ? '' : Opening.replace(/[:',]/g, '').trim().replace(/\s+/g, '_'),
   }
@@ -126,10 +139,13 @@ export async function solve(engine, fen) {
 
 export async function findTactics(engine, game) {
   const rows = []
-  // Scores for the side that solves, before and after each move of its opponent.
-  let before = (await engine.analyse(game.moves[0].before, SCAN_NODES))[0].cp
+  const scan = async (fen) => (await engine.analyse(fen, SCAN_NODES))[0]?.cp
+  // Scores for the side to move, before and after each move. Analysed games already have them.
+  let before = await scan(game.moves[0].before)
   for (const [i, move] of game.moves.entries()) {
-    const after = (await engine.analyse(move.after, SCAN_NODES))[0]?.cp
+    const known = game.evals?.[i]
+    const after =
+      known === undefined ? await scan(move.after) : move.after.split(' ')[1] === 'w' ? known : -known
     if (after === undefined) break // The game is over.
     if (after >= WINNING && isMistake(-before, after)) {
       const line = await solve(engine, move.after)

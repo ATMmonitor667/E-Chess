@@ -37,10 +37,12 @@ test('queries match the rating band and theme, and leave out seen puzzles', () =
   assert.ok(!rest.rows.some((r) => r.id === forks[0].id))
   assert.deepEqual(db.query({ motif: "x' OR 1=1 --" }), { total: 0, unseen: 0, rows: [] })
   assert.equal(db.query({ limit: 5 }).rows.length, 5)
+  assert.equal(db.query({ source: 'lichess' }).total, data.length)
+  assert.deepEqual(db.query({ source: 'game' }), { total: 0, unseen: 0, rows: [] })
   db.close()
 })
 test('invalid queries are refused', () => {
-  for (const q of [{ min: 'a' }, { seen: 'x' }, { seen: [1] }, { motif: 3 }, []])
+  for (const q of [{ min: 'a' }, { seen: 'x' }, { seen: [1] }, { motif: 3 }, { source: 'x' }, []])
     assert.throws(() => parseQuery(q))
 })
 test('the endpoint reports a missing database, wrong methods and bad input', async () => {

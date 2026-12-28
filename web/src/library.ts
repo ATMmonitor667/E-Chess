@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { addPuzzles, range, type PuzzleRow } from './chess'
+import { addPuzzles, range, type Origin, type PuzzleRow } from './chess'
 
 // Counts come from the database. They are undefined when only the bundled pack is available.
 export type Counts = { total: number; unseen: number }
-let offline = false
+// After a failure the bundled pack takes over, and the database is tried again a little later.
+const retryAfter = 30000
+let failedAt = -Infinity
+const offline = () => performance.now() - failedAt < retryAfter
 
 // Supabase serves the puzzles when web/.env.local names it. The key is the public, read-only one.
 const env = (import.meta.env ?? {}) as Record<string, string | undefined>
@@ -21,48 +24,80 @@ async function post(url: string, body: unknown, headers = {}): Promise<Batch> {
   return response.json()
 }
 
-export type PuzzleRequest = { min: number; max: number; motif?: string; seen?: string[]; limit?: number }
+export type PuzzleRequest = {
+  min: number
+  max: number
+  motif?: string
+  seen?: string[]
+  limit?: number
+  source?: Origin | ''
+}
 // Random unseen puzzles, from Supabase first and then from the local SQLite server.
-export async function fetchPuzzles({ min, max, motif = '', seen = [], limit = 20 }: PuzzleRequest) {
+export async function fetchPuzzles({
+  min,
+  max,
+  motif = '',
+  seen = [],
+  limit = 20,
+  source = '',
+}: PuzzleRequest) {
   const ids = [...new Set(seen)]
   if (remote)
     try {
       return await post(
         env.VITE_SUPABASE_URL + '/rest/v1/rpc/chess_puzzles_pick',
-        { min_rating: min, max_rating: max, motif, seen: ids, max_rows: limit },
+        {
+          min_rating: min,
+          max_rating: max,
+          motif,
+          seen: ids,
+          max_rows: limit,
+          ...(source && { origin: source }),
+        },
         { apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY },
       )
     } catch {
       /* The local database may still answer. */
     }
-  return post('/api/puzzles', { min, max, motif, seen: ids, limit })
+  return post('/api/puzzles', { min, max, motif, seen: ids, limit, source })
 }
 
 // Adds a batch of unseen puzzles to the pool. Copies without a database keep the bundled pack.
-export async function loadPuzzles(band: number, motif: string, seen: string[]): Promise<Counts | undefined> {
-  if (offline) return
+export async function loadPuzzles(
+  band: number,
+  motif: string,
+  seen: string[],
+  source: Origin | '' = '',
+): Promise<Counts | undefined> {
+  if (offline()) return
   const [min, max] = range(band)
   try {
-    const { total, unseen, rows } = await fetchPuzzles({ min, max, motif, seen })
+    const { total, unseen, rows } = await fetchPuzzles({ min, max, motif, seen, source })
     addPuzzles(rows)
     return { total, unseen }
   } catch {
-    offline = true
+    failedAt = performance.now()
   }
 }
 
 // Refills the pool when the filters or attempts change. `ready` turns true after the first load settles.
-export function usePuzzles(band: number, motif: string, seen: string[], enabled = true) {
-  const [state, set] = useState<{ ready: boolean; counts?: Counts }>({ ready: !enabled || offline })
+export function usePuzzles(
+  band: number,
+  motif: string,
+  seen: string[],
+  enabled = true,
+  source: Origin | '' = '',
+) {
+  const [state, set] = useState<{ ready: boolean; counts?: Counts }>({ ready: !enabled || offline() })
   useEffect(() => {
     if (!enabled) return
     let current = true
-    void loadPuzzles(band, motif, seen).then((counts) => {
+    void loadPuzzles(band, motif, seen, source).then((counts) => {
       if (current) set({ ready: true, counts })
     })
     return () => {
       current = false
     }
-  }, [band, motif, seen.length, enabled])
+  }, [band, motif, seen.length, enabled, source])
   return state
 }

@@ -34,6 +34,7 @@ import {
   motifOf,
   parseMove,
   play,
+  ratingOf,
   side,
   turn,
   words,
@@ -439,10 +440,19 @@ export function Exercise({
               <p>Evaluation {a.judgment ? 'matched' : 'differed from'} Stockfish.</p>
             )}
             {d.idea && <p>{d.idea}</p>}
+            {d.origin === 'game' && !d.url && (
+              <span className="meta">
+                {'From a real game · ' + ratingOf(d) + ' · ' + words(d.theme!).map(label).join(', ')}
+              </span>
+            )}
             {d.url && (
               <a className="meta" href={d.url} target="_blank" rel="noreferrer">
                 {d.source ??
-                  'Lichess #' + d.id + ' · ' + d.rating + ' · ' + words(d.theme!).map(label).join(', ')}{' '}
+                  (d.origin === 'game' ? 'Game on ' + new URL(d.url).host : 'Lichess #' + d.id) +
+                    ' · ' +
+                    ratingOf(d) +
+                    ' · ' +
+                    words(d.theme!).map(label).join(', ')}{' '}
                 <ExternalLink size={14} />
               </a>
             )}
@@ -484,6 +494,12 @@ export function Exercise({
               </h2>
               <p>{description}</p>
               {d.intro && <p>{d.intro}</p>}
+              {d.kind === 'Tactics' && d.rating && (
+                <span className="meta">
+                  Puzzle rating {ratingOf(d)}
+                  {d.origin === 'game' && ' (estimate)'}
+                </span>
+              )}
             </div>
             {planning && (
               <div className="stack detail">
