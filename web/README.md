@@ -20,7 +20,9 @@ Serve the generated `dist/` at the origin root with `.wasm` served as `applicati
 
 Open **Play** and choose **Computer** to play Stockfish. Select one of five difficulty settings and a color, then press **Start game**. You can also move a white piece to start immediately when White is selected. **Two players** lets you share this device, resume your last local game, take back moves and download the PGN.
 
-Turn on **Voice coach** before or during a computer game to have each of your moves graded and explained out loud. Stockfish supplies the evaluation and the lines, and src/explain.ts turns them into sentences by checking the position (captures, threats, forks, development). It does not use a language model. After a mistake the opponent waits while you choose **Try again** or **Play on**. Speech uses the browser's own voices. Edge's natural voices and Chrome's Google voices are synthesized online by the browser, so the spoken text goes to that service; the other listed voices stay on the device.
+Turn on **Voice coach** before or during a computer game to have each of your moves graded and explained out loud: the idea or the problem, the reply to expect, the stronger move and why, a principle to remember and a plan. After the computer moves, it also says what that move does and what to watch. Stockfish supplies the evaluation and the lines. src/position.ts reads facts from the board (captures, threats, forks, pins, blocked lines, activity, plans) and src/explain.ts turns them into sentences. It does not use a language model. After a mistake the opponent waits while you choose **Try again** or **Play on**. Coach settings has a shorter spoken version. Speech uses the browser's own voices. Edge's natural voices and Chrome's Google voices are synthesized online by the browser, so the spoken text goes to that service; the other listed voices stay on the device.
+
+**Take back** undoes your last move and the computer's reply at any point in a computer game. The bar beside the board shows Stockfish's evaluation from White's side, in pawns, or M and a number for a forced checkmate.
 
 **Train** includes daily exercises, tactics, engine sparring and endgames. **Study** has openings, history lessons and the rematch queue. Open **Lab** for variants, creative modes and the piece forge.
 
@@ -39,7 +41,7 @@ The interface uses local shadcn/ui components, Tailwind CSS and original SVG art
 
 Click or drag pieces, or enter SAN such as `Nf3`, `O-O` or `c8=Q`. Coordinate notation also works. Right-click squares to mark threats. Every move is judged as soon as it is played. Typed moves are judged when you press Enter. Tactics practice plays the reference reply automatically. Calculate mode adds another candidate, a predicted line and optional visualization. It is checked when you choose the evaluation of the final position.
 
-**Tactics racer** gives you puzzles that get harder until time runs out or you miss three. It starts at rating 400 and rises 40 per solve. It uses Lichess puzzles only. Best scores stay in this browser, apart from training progress.
+**Tactics racer** gives you puzzles that get harder until time runs out or you miss three. It starts at rating 400, adds 40 per solve and levels off at 2800. It uses Lichess puzzles only. Best scores stay in this browser, apart from training progress.
 
 Openings cover 17 lines: three Vienna lines, three replies each to the Sicilian and the French and two to the Caro-Kann for White, and six Caro-Kann lines for Black. **Learn** explains every move, the plans of both sides and why common mistakes fail. **Drill** plays the opponent's moves and judges yours at once. **Explore** is a free board that names the position and shows your repertoire move in it.
 

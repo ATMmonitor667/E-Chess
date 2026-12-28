@@ -59,6 +59,13 @@ test('the source reaches the server, and a failed request is tried again later',
   assert.equal(bodies.length, 2)
   now += 31000
   assert.deepEqual(await loadPuzzles(0, '', []), { total: 0, unseen: 0 })
+  // The same question is sent once, and a new attempt makes it a new question.
+  const sent = bodies.length
+  await Promise.all([loadPuzzles(3, 'fork', ['a', 'b']), loadPuzzles(3, 'fork', ['b', 'a', 'a'])])
+  await loadPuzzles(3, 'fork', ['a', 'b'])
+  assert.equal(bodies.length, sent + 1)
+  await loadPuzzles(3, 'fork', ['a', 'b', 'c'])
+  assert.equal(bodies.length, sent + 2)
 })
 test('the uploader refuses rows without a rating or with a changed solution', () => {
   const row = { ...toRow('r3k3/7p/8/1N6/8/8/8/4K3 b q - 0 1', 'h7h6', ['b5c7']), rating: 900, deviation: 292 }

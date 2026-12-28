@@ -529,7 +529,26 @@ export function fairStart(pos: Position) {
   if (!pos.rules.antichess && (inCheck(pos, 'w') || inCheck(pos, 'b'))) return false
   const moves = legal(pos)
   if (!moves.length) return false
-  return moves.every((m) => status(apply(pos, m, false)).winner !== pos.turn)
+  return !moves.some((m) => winsAtOnce(pos, m))
+}
+
+/**
+ * Whether a move wins on the spot: the same answer as status(apply(pos, m)).winner === pos.turn,
+ * but the full status, which generates every reply, only runs for moves that give check or
+ * reach a goal. Tests compare the two on positions from bot games in every variant.
+ */
+export function winsAtOnce(pos: Position, m: VMove) {
+  const next = apply(pos, m, false)
+  const r = pos.rules
+  const me = pos.turn,
+    them = other(me)
+  if (r.atomic && kingOf(next, them) < 0) return true
+  if (r.goal === 'hill' && onHill(next, me)) return true
+  if (r.goal === 'horde' && me === 'b' && !next.board.some((p) => p?.color === 'w')) return true
+  if (r.goal === 'race' && lastRank(next, me)) return status(next).winner === me
+  if (r.checks && pos.checks[me] + 1 >= r.checks && inCheck(next, them)) return true
+  if (r.antichess || !inCheck(next, them)) return false
+  return status(next).winner === me
 }
 
 /**
@@ -1094,8 +1113,21 @@ function evaluate(pos: Position) {
 function order(moves: VMove[]) {
   return moves.sort((a, b) => (b.captured ? values[b.captured] * 10 - values[b.piece] : 0) - (a.captured ? values[a.captured] * 10 - values[a.piece] : 0) + ((b.promo ? 50 : 0) - (a.promo ? 50 : 0)))
 }
-function search(pos: Position, depth: number, alpha: number, beta: number, budget: { nodes: number }): number {
+/** Search limits: a node count and a clock deadline in milliseconds (performance.now()). */
+type Budget = { nodes: number; until: number }
+function spent(b: Budget) {
+  if (b.nodes <= 0) return true
+  // Reading the clock is slow next to a node, so look every 64 nodes.
+  if ((b.nodes & 63) === 0 && performance.now() > b.until) {
+    b.nodes = 0
+    return true
+  }
+  return false
+}
+function search(pos: Position, depth: number, alpha: number, beta: number, budget: Budget): number {
   budget.nodes--
+  // Out of nodes or time: score the position as it stands instead of generating replies.
+  if (spent(budget)) return evaluate(pos)
   const r = pos.rules
   const st = r.checks || r.goal || r.antichess || r.atomic ? status(pos) : undefined
   if (st?.over) return st.winner ? (st.winner === pos.turn ? 99999 + depth : -99999 - depth) : 0
@@ -1125,13 +1157,14 @@ function search(pos: Position, depth: number, alpha: number, beta: number, budge
   return best
 }
 /** Scores a child from the parent's side: in Double move the same side may move again. */
-function child(next: Position, pos: Position, depth: number, alpha: number, beta: number, budget: { nodes: number }) {
+function child(next: Position, pos: Position, depth: number, alpha: number, beta: number, budget: Budget) {
   return next.turn === pos.turn ? search(next, depth, alpha, beta, budget) : -search(next, depth, -beta, -alpha, budget)
 }
 export function botMove(pos: Position, level = 2, random = Math.random): VMove | undefined {
   const moves = order(legal(pos))
   if (!moves.length) return
-  const budget = { nodes: level >= 3 ? 60000 : 20000 }
+  // Large boards and Crazyhouse drops make each node costly, so the clock caps the search too.
+  const budget = { nodes: level >= 3 ? 60000 : 20000, until: performance.now() + (level >= 3 ? 2000 : level === 2 ? 1000 : 400) }
   const scored = moves.map((m) => ({ m, v: child(apply(pos, m), pos, level - 1, -Infinity, Infinity, budget) }))
   const top = Math.max(...scored.map((s) => s.v))
   // Level 1 sometimes misses a better move; higher levels pick among the best few.

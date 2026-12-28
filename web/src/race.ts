@@ -137,35 +137,47 @@ export function addRun(records: Records, race: Race, at: number): { records: Rec
 }
 
 // ---------- Difficulty ladder ----------
-// Puzzle 35 is then about 1760 and puzzle 56 about 2600. Tuned in ticket B6.
+// Puzzle 35 is then about 1760 and puzzle 56 about 2600. Kept after a simulation with the Elo formula: in
+// Survival a player rated 1800 typically solves 33, 2200 solves 43 and 2600 solves 53.
 export const firstRating = 400
 export const ratingStep = 40
-export const target = (score: number) => firstRating + ratingStep * score
+// Few puzzles are rated higher and none 3000, so the climb levels off here. Easier ones are used up first.
+export const topRating = 2800
+export const target = (score: number) => Math.min(topRating, firstRating + ratingStep * score)
 /** Returns unseen puzzles rated from `min` up to but not including `max`. Must reject on failure or timeout. */
 export type Source = (min: number, max: number, seen: string[], limit: number) => Promise<Drill[]>
 
 // How far past the wanted rating to look, on both sides, when a step has no puzzle.
 const widths = [0, 40, 160, 640, 10_000]
 const batch = 20
+// Searches made without the source after it fails. Doubles while it keeps failing.
+const pause = 4
 
 export function ladder(source: Source, bundled: Drill[]) {
   const used = new Set<string>()
   const ready = new Map<number, Promise<Drill[]>>()
+  // Fetched but not yet played. After a failure these keep the climb smooth where the bundled pack has gaps.
+  const spare = new Map<string, Drill>()
   let floor = 0
-  let failed = false
+  let skip = 0
+  let failures = 0
   const usable = (d: Drill) => !used.has(d.id) && (d.rating ?? 0) >= floor
 
   async function ask(min: number, max: number) {
     const within = (d: Drill) => usable(d) && d.rating! >= min && d.rating! < max
-    if (!failed)
+    if (!skip)
       try {
-        return (await source(min, max, [...used], batch)).filter(within)
+        const found = await source(min, max, [...used], batch)
+        failures = 0
+        for (const drill of found) spare.set(drill.id, drill)
+        return found.filter(within)
       } catch {
-        failed = true
+        skip = pause * 2 ** failures++
       }
-    return bundled.filter(within)
+    return [...spare.values(), ...bundled.filter((d) => !spare.has(d.id))].filter(within)
   }
   async function find(score: number) {
+    if (skip) skip--
     const goal = target(score)
     for (const width of widths) {
       const min = Math.max(floor, goal - width)

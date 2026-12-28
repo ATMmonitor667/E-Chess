@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, botMove, fromFen, legal, readPosition, san, setup, status, toFen, variants, type Position } from '../src/fairy'
+import { apply, botMove, fromFen, legal, readPosition, san, setup, shuffledStart, status, toFen, variants, winsAtOnce, type Position } from '../src/fairy'
 
 const rule = (id: string) => variants.find((v) => v.id === id)!
 const load = (fen: string, id: string) => {
@@ -124,5 +124,30 @@ test('the bot plays legal moves in every tactics variant', () => {
       pos = apply(pos, m)
     }
     assert.ok(rule(id).trains && rule(id).trains!.length > 20)
+  }
+})
+
+test('bot self-play sweep: every variant, standard and shuffled starts, only legal moves', () => {
+  // A short version of the wave 3 sweep: two games per variant, 40 plies each, so it stays quick.
+  // Every 8 plies it also checks the fast "wins at once" test against the full game status.
+  let seed = 11
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const same = (a: { from: number; to: number; piece: string; promo?: string; drop?: boolean }, b: typeof a) =>
+    a.from === b.from && a.to === b.to && a.piece === b.piece && a.promo === b.promo && !!a.drop === !!b.drop
+  assert.equal(variants.length, 14)
+  for (const rules of variants) {
+    for (const mix of [false, true]) {
+      let pos = mix ? shuffledStart(rules, random) : setup(rules)
+      for (let ply = 0; ply < 40 && !status(pos).over; ply++) {
+        const list = legal(pos)
+        if (ply % 8 === 0)
+          for (const m of list) assert.equal(winsAtOnce(pos, m), status(apply(pos, m)).winner === pos.turn, rules.id + ' ' + toFen(pos))
+        const m = botMove(pos, 1, random)
+        assert.ok(m && list.some((x) => same(x, m)), rules.id + ': bot move is legal in ' + toFen(pos))
+        pos = apply(pos, m!)
+      }
+      const back = readPosition(toFen(pos), rules)
+      assert.equal(typeof back, 'object', rules.id + ' ' + toFen(pos))
+    }
   }
 })

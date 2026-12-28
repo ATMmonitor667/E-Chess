@@ -19,6 +19,7 @@ import { Piece, names } from './Piece'
 import { BoardPlane } from './BoardPlane'
 import { useDrawing } from './Drawing'
 import { side } from './chess'
+import { EvalBar, type Evaluation } from './EvalBar'
 
 let audio: AudioContext | undefined
 export function clickSound() {
@@ -82,6 +83,8 @@ type Props = {
   paused?: boolean
   resume?: () => void
   under?: ReactNode
+  // Shows the evaluation bar. null means the engine has not answered yet.
+  evaluation?: Evaluation | null
 }
 export function Board({
   fen,
@@ -100,6 +103,7 @@ export function Board({
   paused,
   resume,
   under,
+  evaluation,
 }: Props) {
   const { settings, configure } = useApp()
   const draw = useDrawing(fen, mark, clearMarks)
@@ -202,7 +206,8 @@ export function Board({
   const held = source && board.get(source)
   return (
     <div className={'workspace ' + (large ? 'large' : '')}>
-      <section className="playarea" aria-label="Chessboard">
+      <section className={evaluation === undefined ? 'playarea' : 'playarea scored'} aria-label="Chessboard">
+        {evaluation !== undefined && <EvalBar value={evaluation} white={white} />}
         <div
           className={'board ' + settings.palette + (onMove ? ' interactive' : '')}
           {...handlers}

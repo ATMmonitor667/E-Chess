@@ -214,7 +214,7 @@ Starts from the merged wave 1 branch. A3 and B4 need D0. A4 and B4 need G1.
 
 # Wave 3: finish
 
-Waves 1 and 2 are merged. Start each lane from the latest `claude/project-thread-sgb5t1`. The three tickets do not depend on each other and share no source files.
+All three tickets are merged. They did not depend on each other and shared no source files.
 
 What changed since the first draft: the app already reads Supabase directly, 870 tactics from real games are in the database, there are 14 variants instead of 10, and the racer uses Lichess puzzles only because the game ratings are estimates.
 

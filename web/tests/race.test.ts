@@ -14,6 +14,7 @@ import {
   start,
   summary,
   target,
+  topRating,
   type Race,
   type Source,
 } from '../src/race'
@@ -198,6 +199,30 @@ test('a failing source falls back to the bundled puzzles, at the start or mid-ru
   assert.ok(mixed.length > 40, 'only ' + mixed.length)
   climbs(mixed)
   assert.equal((await climb(dead, 60, puzzles.slice(0, 3))).length <= 3, true)
+})
+
+test('a long run levels off at the top and keeps going until the hard puzzles are used up', async () => {
+  // As sparse as the real database: about 400 puzzles above 2800 and none from 3000.
+  const all = [...library(400, 2800, 2), ...library(2800, 3000, 0.5).map((d) => ({ ...d, id: 'top' + d.id }))]
+  const dealt = await climb(sourceOf(all), 1000)
+  climbs(dealt)
+  assert.ok(dealt.length > 400, 'only ' + dealt.length)
+  assert.ok(dealt.slice(60).every((d) => d.rating! >= topRating - ratingStep))
+})
+
+test('one failed request does not jump the difficulty, and the source is tried again', async () => {
+  const good = sourceOf(library(400, 3000))
+  let calls = 0
+  const blip: Source = async (...q) => {
+    if (++calls === 5) throw Error('timeout')
+    return good(...q)
+  }
+  const dealt = await climb(blip, 30, puzzles)
+  climbs(dealt)
+  assert.ok(calls > 20, 'the source was dropped')
+  dealt.forEach((d, i) =>
+    assert.ok(d.rating! <= target(i) + ratingStep, 'jumped to ' + d.rating + ' at ' + i),
+  )
 })
 
 test('the next puzzle is fetched before it is asked for', async () => {
