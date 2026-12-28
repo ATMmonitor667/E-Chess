@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "tsx --test tests/*.test.ts",
-    "puzzles": "node scripts/puzzles.mjs"
+    "puzzles": "node scripts/puzzles.mjs",
+    "openings:check": "tsx scripts/check-openings.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.0",
@@ -32,6 +33,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^5.0.4",
+    "pg": "8.23.0",
     "prettier": "3.6.2",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",

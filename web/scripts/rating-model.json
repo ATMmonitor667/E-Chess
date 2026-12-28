@@ -1,0 +1,29 @@
+{
+  "trained": 19043,
+  "heldBack": 4957,
+  "averageError": 312,
+  "averageErrorWhenGuessing": 410,
+  "typicalError": [
+    292,
+    385,
+    416,
+    432
+  ],
+  "weights": {
+    "base": 1327.02,
+    "twoMoves": 98.09,
+    "threeMoves": 310.63,
+    "fourMoves": 426.65,
+    "mateIn1": -301.38,
+    "mateIn2": -183.38,
+    "mateIn3": -180.88,
+    "mateIn4": -19.88,
+    "firstCapture": -69.28,
+    "firstCheck": -248.65,
+    "takesBack": -28.9,
+    "laterQuiet": 134.09,
+    "givenUp": -2.31,
+    "pieces": -1.8,
+    "legalMoves": 7.49
+  }
+}

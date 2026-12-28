@@ -22,6 +22,8 @@ import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource-variable/fraunces/index.css'
 import './style.css'
 import './studio.css'
+import './openings.css'
+import './coach.css'
 
 const links: [Page, string][] = [
   ['play', 'Play chess'],

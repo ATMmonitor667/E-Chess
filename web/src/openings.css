@@ -1,0 +1,82 @@
+.lesson {
+  gap: 16px;
+}
+.opening-name {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.opening-name > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  line-height: 1.35;
+}
+.opening-name [data-slot='badge'] {
+  flex: none;
+}
+.transposition,
+.judgment,
+.review-state {
+  display: flex;
+  gap: 9px;
+}
+.transposition {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.transposition svg,
+.judgment svg {
+  margin-top: 0.16em;
+}
+.review-state {
+  align-items: center;
+}
+.explanation {
+  gap: 10px;
+  min-height: 118px;
+}
+.explanation h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.judgment.good svg {
+  color: var(--action);
+}
+.judgment.bad svg {
+  color: #d9604f;
+}
+.lesson .link {
+  justify-content: flex-start;
+  text-align: left;
+}
+.lesson .actions {
+  margin: 0;
+}
+.moves button.slip {
+  text-decoration: underline wavy #d9604f 1px;
+  text-underline-offset: 4px;
+}
+.plans {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.plans dt {
+  font-weight: 650;
+  font-size: 0.94rem;
+}
+.plans dd {
+  margin: 0 0 9px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+@media (max-width: 775px) {
+  /* Keep the feedback next to the board on phones. */
+  .panel > .lesson {
+    order: -1;
+  }
+}

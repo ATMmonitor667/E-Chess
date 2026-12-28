@@ -5,19 +5,45 @@ import { addPuzzles, range, type PuzzleRow } from './chess'
 export type Counts = { total: number; unseen: number }
 let offline = false
 
-// Adds a batch of unseen puzzles to the pool. Hosted copies without the API keep the bundled pack.
+// Supabase serves the puzzles when web/.env.local names it. The key is the public, read-only one.
+const env = (import.meta.env ?? {}) as Record<string, string | undefined>
+const remote = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
+
+type Batch = Counts & { rows: PuzzleRow[] }
+async function post(url: string, body: unknown, headers = {}): Promise<Batch> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(4000),
+  })
+  if (!response.ok) throw Error('Puzzle database unavailable')
+  return response.json()
+}
+
+export type PuzzleRequest = { min: number; max: number; motif?: string; seen?: string[]; limit?: number }
+// Random unseen puzzles, from Supabase first and then from the local SQLite server.
+export async function fetchPuzzles({ min, max, motif = '', seen = [], limit = 20 }: PuzzleRequest) {
+  const ids = [...new Set(seen)]
+  if (remote)
+    try {
+      return await post(
+        env.VITE_SUPABASE_URL + '/rest/v1/rpc/chess_puzzles_pick',
+        { min_rating: min, max_rating: max, motif, seen: ids, max_rows: limit },
+        { apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY },
+      )
+    } catch {
+      /* The local database may still answer. */
+    }
+  return post('/api/puzzles', { min, max, motif, seen: ids, limit })
+}
+
+// Adds a batch of unseen puzzles to the pool. Copies without a database keep the bundled pack.
 export async function loadPuzzles(band: number, motif: string, seen: string[]): Promise<Counts | undefined> {
   if (offline) return
   const [min, max] = range(band)
   try {
-    const response = await fetch('/api/puzzles', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ min, max, motif, seen: [...new Set(seen)] }),
-      signal: AbortSignal.timeout(4000),
-    })
-    if (!response.ok) throw Error('Puzzle database unavailable')
-    const { total, unseen, rows } = (await response.json()) as Counts & { rows: PuzzleRow[] }
+    const { total, unseen, rows } = await fetchPuzzles({ min, max, motif, seen })
     addPuzzles(rows)
     return { total, unseen }
   } catch {

@@ -7,6 +7,7 @@ import { useApp } from './store'
 import { play, side, day } from './chess'
 import { Spar, type QuickGame } from './Spar'
 import { Piece } from './Piece'
+import { CoachToggle, useCoachPrefs } from './Coach'
 import { Button } from './components/ui/button'
 import { Badge } from './components/ui/badge'
 
@@ -19,6 +20,7 @@ export function PlayRoom() {
   const [computer, setComputer] = useState(!localMoves?.length)
   const [color, choose] = useState<Side>('White')
   const [level, setLevel] = useState(2)
+  const [coach, setCoach] = useCoachPrefs()
   const [game, begin] = useState<QuickGame>()
   const completed = Math.min(5, attempts.filter((a) => a.daily && day(a.at) === day()).length)
   const [playing, start] = useState(false)
@@ -138,6 +140,7 @@ export function PlayRoom() {
                       ))}
                     </div>
                   </div>
+                  <CoachToggle on={coach.on} change={(on) => setCoach({ on })} />
                 </>
               ) : (
                 <div className="local-intro">

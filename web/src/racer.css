@@ -1,0 +1,213 @@
+/* Tactics racer */
+.racer {
+  max-width: calc(var(--board) + var(--panel) + var(--gap));
+  margin: 0 auto;
+}
+.racer .racer-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.racer .racer-modes button {
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 20px;
+  text-align: left;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+}
+.racer .racer-modes button:hover {
+  border-color: var(--action);
+}
+.racer .racer-modes svg {
+  width: 26px;
+  height: 26px;
+  color: var(--accent);
+}
+.racer .racer-modes b {
+  display: block;
+  font-size: 1.1rem;
+}
+.racer .racer-modes small {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.racer .playarea {
+  position: relative;
+}
+.racer .transport {
+  display: none;
+}
+.racer .racer-status {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px;
+}
+.racer .racer-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.racer .racer-score strong {
+  font-size: 4rem;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.racer .racer-score span {
+  color: var(--muted);
+}
+.racer .racer-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.8rem;
+  font-weight: 750;
+}
+.racer .racer-score strong,
+.racer .racer-clock,
+.racer .racer-facts dd {
+  font-variant-numeric: tabular-nums;
+}
+.racer .racer-clock svg {
+  width: 22px;
+  height: 22px;
+}
+.racer .racer-clock.low {
+  color: #ff8f7f;
+  text-decoration: underline;
+}
+.Studio .racer-clock.low {
+  color: #b7392b;
+}
+.racer .racer-strikes {
+  display: flex;
+  gap: 8px;
+}
+.racer .racer-strikes i {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--border-strong);
+  border-radius: 8px;
+}
+.racer .racer-strikes .used {
+  color: white;
+  background: #b7392b;
+  border-color: #b7392b;
+}
+.racer .racer-strikes svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 3;
+}
+.racer .racer-status > button {
+  justify-self: end;
+}
+.racer .racer-live {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 1.5em;
+  margin: 0;
+}
+.racer .racer-signal {
+  position: absolute;
+  inset: 0 0 auto;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  animation: enter 0.16s ease-out both;
+}
+.racer .racer-signal svg {
+  flex: none;
+  box-sizing: border-box;
+  width: 104px;
+  height: 104px;
+  padding: 20px;
+  color: white;
+  border-radius: 50%;
+  stroke-width: 3.5;
+  background: var(--signal);
+}
+.racer .racer-signal b {
+  padding: 2px 14px;
+  color: white;
+  font-size: 1.15rem;
+  border-radius: 20px;
+  background: var(--signal);
+}
+.racer .racer-signal.good {
+  --signal: #287353;
+}
+.racer .racer-signal.bad {
+  --signal: #b7392b;
+}
+.racer .racer-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.racer .racer-entry input {
+  max-width: 280px;
+}
+.racer [aria-label='Result']:focus {
+  outline: none;
+}
+.racer .racer-total {
+  font-size: 1.15rem;
+}
+.racer .racer-total b {
+  font-size: 2.4rem;
+}
+.racer .racer-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 0;
+}
+.racer .racer-facts dt {
+  color: var(--muted);
+}
+.racer .racer-facts dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+}
+@media (max-width: 775px) {
+  .racer .racer-modes {
+    grid-template-columns: 1fr;
+  }
+  .racer .panel {
+    order: -1;
+  }
+  .racer .racer-status {
+    grid-template-columns: 1fr auto auto;
+    gap: 6px 14px;
+    padding: 10px 14px;
+  }
+  .racer .racer-score strong {
+    font-size: 2.2rem;
+  }
+  .racer .racer-clock {
+    font-size: 1.35rem;
+  }
+  .racer .racer-strikes i {
+    width: 26px;
+    height: 26px;
+  }
+  .racer .racer-live {
+    grid-column: 1 / 3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .racer .racer-signal {
+    animation: none;
+  }
+}
