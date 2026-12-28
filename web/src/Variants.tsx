@@ -1,12 +1,14 @@
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { useEffect, useMemo, useState } from 'react'
-import { Bot, ClipboardCopy, FileInput, FlipVertical2, RotateCcw, Undo2, Users, X } from 'lucide-react'
+import { BookOpen, Bot, ClipboardCopy, FileInput, FlipVertical2, Repeat, RotateCcw, Undo2, Users, X } from 'lucide-react'
 import { IconButton, clickSound } from './Board'
 import { Piece } from './Piece'
 import { useApp } from './store'
 import { VBoard, type Mark } from './VBoard'
 import { PieceGuide } from './PieceGuide'
+import { newPieces } from './guide'
+import './pocket.css'
 import {
   apply,
   botMove,
@@ -18,6 +20,8 @@ import {
   readPosition,
   san,
   setup,
+  shuffledStart,
+  shuffleLabel,
   status,
   variants,
   toFen,
@@ -55,9 +59,36 @@ function askBot(pos: Position, level: number, signal: AbortSignal) {
 const families = [
   ['Lab', 'E-Chess boards'],
   ['Classic', 'Classic variants'],
+  ['Tactics', 'Tactics variants'],
 ] as const
 
-type Played = { id: string; at: number; result: string; opponent: string }
+/** start is missing on results saved before shuffled starts existed: those were standard starts. */
+type Played = { id: string; at: number; result: string; opponent: string; start?: 'standard' | 'shuffled' }
+// Variants whose piece guide has been opened automatically once.
+const seenKey = 'e-chess-guide-seen-v1'
+function seenGuides(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(seenKey) ?? '[]')
+  } catch {
+    return []
+  }
+}
+function markSeen(id: string) {
+  try {
+    localStorage.setItem(seenKey, JSON.stringify([...new Set([...seenGuides(), id])]))
+  } catch {
+    /* Storage blocked: the guide may open again next visit. */
+  }
+}
+/** Groups moves into turns: in Double move a second move joins the first. */
+function turns(positions: Position[], moves: string[]) {
+  const out: string[] = []
+  moves.forEach((m, i) => {
+    if (positions[i]?.second && out.length) out[out.length - 1] += ', ' + m
+    else out.push(m)
+  })
+  return out
+}
 const storage = 'e-chess-variants-v1'
 function load(): Played[] {
   try {
@@ -73,6 +104,13 @@ export function Variants() {
   const [id, choose] = useState('wizard')
   const [opponent, setOpponent] = useState(2)
   const [color, setColor] = useState<Side>('w')
+  const [shuffled, setShuffled] = useState(false)
+  const [dropping, setDropping] = useState<string>()
+  const [guideOpen, setGuideOpen] = useState(() => !seenGuides().includes('wizard'))
+  useEffect(() => {
+    if (guideOpen) markSeen(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [game, setGame] = useState(() => ({
     positions: [setup(variants[0])],
     moves: [] as string[],
@@ -91,13 +129,26 @@ export function Variants() {
   const bot = opponent > 0 ? (color === 'w' ? 'b' : 'w') : undefined
   const moves = useMemo(() => (st.over ? [] : legal(pos)), [pos, st.over])
 
-  function restart(next = id, side = color) {
+  const isShuffled = rules.back === 'random' || shuffled
+  /** Starts a new game. same keeps the current starting position; otherwise shuffled starts reshuffle. */
+  function restart(next = id, side = color, mix = shuffled, same = false) {
     const r = variants.find((v) => v.id === next)!
-    setGame({ positions: [setup(r)], moves: [], last: [] })
+    const start = same ? game.positions[0] : mix && r.back !== 'random' ? shuffledStart(r) : setup(r)
+    setGame({ positions: [start], moves: [], last: [] })
     setNote('')
     select(undefined)
     setPromo(undefined)
+    setDropping(undefined)
     flip(side === 'b')
+  }
+  function pick(next: string) {
+    choose(next)
+    restart(next)
+    const r = variants.find((v) => v.id === next)!
+    // Open the piece guide by itself the first time a variant with new pieces is chosen.
+    const fresh = newPieces(r).length > 0 && !seenGuides().includes(next)
+    setGuideOpen(fresh)
+    if (fresh) markSeen(next)
   }
   function play(m: VMove) {
     const text = san(pos, m)
@@ -107,7 +158,7 @@ export function Variants() {
       const result = s.winner ? (s.winner === 'w' ? '1-0' : '0-1') : '½-½'
       const list = [
         ...load(),
-        { id: pos.rules.id, at: Date.now(), result, opponent: levels[opponent] },
+        { id: pos.rules.id, at: Date.now(), result, opponent: levels[opponent], start: isShuffled ? ('shuffled' as const) : ('standard' as const) },
       ].slice(-200)
       try {
         localStorage.setItem(storage, JSON.stringify(list))
@@ -120,6 +171,7 @@ export function Variants() {
     if (settings.sound) clickSound()
     select(undefined)
     setPromo(undefined)
+    setDropping(undefined)
   }
   useEffect(() => {
     if (!bot || pos.turn !== bot || st.over) return
@@ -145,12 +197,22 @@ export function Variants() {
   function click(i: number) {
     if (st.over || (bot && pos.turn === bot)) return
     const p = pos.board[i]
+    if (dropping) {
+      const drop = moves.find((m) => m.drop && m.piece === dropping && m.to === i)
+      setDropping(undefined)
+      if (drop) return play(drop)
+    }
     if (selected !== undefined) {
-      const options = moves.filter((m) => m.from === selected && m.to === i)
+      const options = target(selected, i)
       if (options.length > 1) return setPromo(options)
       if (options[0]) return play(options[0])
     }
     select(p?.color === pos.turn && selected !== i ? i : undefined)
+  }
+  /** Moves from one square to another. Castling also works by moving the king onto its own rook. */
+  function target(from: number, to: number) {
+    const castle = moves.filter((m) => m.from === from && m.rook?.[0] === to)
+    return castle.length ? castle : moves.filter((m) => m.from === from && m.to === to && !m.drop)
   }
   const marks: Record<number, Mark[]> = {}
   const add = (i: number, m: Mark) => (marks[i] = [...(marks[i] ?? []), m])
@@ -158,7 +220,9 @@ export function Variants() {
   if (selected !== undefined) {
     add(selected, 'selected')
     moves.filter((m) => m.from === selected).forEach((m) => add(m.to, 'dot'))
+    moves.filter((m) => m.from === selected && m.rook).forEach((m) => add(m.rook![0], 'target'))
   }
+  if (dropping) moves.filter((m) => m.drop && m.piece === dropping).forEach((m) => add(m.to, 'dot'))
   if (!rules.antichess && inCheck(pos)) add(kingOf(pos, pos.turn), 'checked')
   if (rules.goal === 'hill') [27, 28, 35, 36].forEach((i) => add(i, 'target'))
   const turnName = pos.turn === 'w' ? 'White' : 'Black'
@@ -166,15 +230,18 @@ export function Variants() {
     ? (st.winner ? (st.winner === 'w' ? 'White' : 'Black') + ' wins by ' : 'Draw by ') + st.reason
     : thinking
       ? 'Bot is thinking…'
-      : turnName + ' to move' + (!rules.antichess && inCheck(pos) ? ' · check' : '')
-  const mine = records.filter((r) => r.id === id)
+      : turnName + (pos.second ? ' · second move' : ' to move') + (!rules.antichess && inCheck(pos) ? ' · check' : '')
+  const mine = records.filter((r) => r.id === id && (r.start ?? 'standard') === (isShuffled ? 'shuffled' : 'standard'))
   const undo = () => {
-    const back = bot ? (pos.turn === bot ? 1 : 2) : 1
     setGame((g) => {
-      const n = Math.max(1, g.positions.length - back)
+      // Against the bot, go back to the start of your own turn.
+      let n = g.positions.length - 1
+      if (bot) while (n > 1 && (g.positions[n - 1].turn === bot || g.positions[n - 1].second)) n--
+      n = Math.max(1, n)
       return { positions: g.positions.slice(0, n), moves: g.moves.slice(0, n - 1), last: [] }
     })
     select(undefined)
+    setDropping(undefined)
   }
   function copy(text: string, done: string) {
     navigator.clipboard?.writeText(text).then(
@@ -184,7 +251,7 @@ export function Variants() {
   }
   function record() {
     const result = st.over ? (st.winner ? (st.winner === 'w' ? '1-0' : '0-1') : '1/2-1/2') : '*'
-    return gameRecord(rules, game.positions[0], game.moves, result)
+    return gameRecord(rules, game.positions[0], turns(game.positions, game.moves), result)
   }
   function loadPosition() {
     const loaded = readPosition(pasted, rules)
@@ -194,7 +261,6 @@ export function Variants() {
     setPromo(undefined)
     setNote('Position loaded. ' + (loaded.turn === 'w' ? 'White' : 'Black') + ' to move.')
   }
-  const fairy = [...new Set(pos.board.flatMap((p) => (p && 'wdctae'.includes(p.type) ? [p.type] : [])))]
 
   return (
     <div className="workspace variants">
@@ -209,7 +275,7 @@ export function Variants() {
           canDrag={(i) => !st.over && !(bot && pos.turn === bot) && pos.board[i]?.color === pos.turn}
           onLift={select}
           onDrop={(from, to) => {
-            const options = moves.filter((m) => m.from === from && m.to === to)
+            const options = target(from, to)
             if (options.length > 1) return setPromo(options)
             if (options[0]) return play(options[0])
             select(pos.board[to]?.color === pos.turn ? to : undefined)
@@ -242,18 +308,87 @@ export function Variants() {
                 <Undo2 />
               </IconButton>
               <span className="status">{verdict}</span>
-              <IconButton label="New game" onClick={() => restart()}>
+              <IconButton label="Same start again" onClick={() => restart(id, color, shuffled, true)}>
+                <Repeat />
+              </IconButton>
+              <IconButton label={isShuffled ? 'New game with a new shuffle' : 'New game'} onClick={() => restart()}>
                 <RotateCcw />
               </IconButton>
             </>
           }
         />
+        {pos.pocket && (
+          <div className="pockets" aria-label="Pockets">
+            {(['w', 'b'] as Side[]).map((c) => (
+              <div key={c} className="pocket row">
+                <small className="meta">{c === 'w' ? 'White' : 'Black'} pocket</small>
+                {[...new Set(pos.pocket![c])].map((t) => {
+                  const count = [...pos.pocket![c]].filter((x) => x === t).length
+                  const mineToDrop = c === pos.turn && !st.over && !(bot && pos.turn === bot)
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      className={'pocket-piece' + (dropping === t && c === pos.turn ? ' active' : '')}
+                      disabled={!mineToDrop}
+                      aria-label={'Drop ' + pieceNames[t] + (count > 1 ? ', ' + count + ' in pocket' : '')}
+                      onClick={() => {
+                        select(undefined)
+                        setDropping(dropping === t ? undefined : t)
+                      }}
+                    >
+                      <Piece style={settings.pieces} type={t} color={c} />
+                      {count > 1 && <b>{count}</b>}
+                    </button>
+                  )
+                })}
+                {!pos.pocket![c] && <small className="meta">empty</small>}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
       <aside className="panel">
         <section className="card stack">
           <Badge className="tag">Variant lab · {rules.short}</Badge>
           <h2>{rules.name}</h2>
           <p>{rules.blurb}</p>
+          {rules.trains && (
+            <p className="trains">
+              <b>Trains:</b> {rules.trains}
+            </p>
+          )}
+          <div className="switch row" role="radiogroup" aria-label="Starting position">
+            {rules.back === 'random' ? (
+              <small className="meta">Every game starts from a new Chess960 shuffle.</small>
+            ) : (
+              ([false, true] as const).map((mix) => (
+                <Button
+                  key={String(mix)}
+                  role="radio"
+                  aria-checked={shuffled === mix}
+                  className={shuffled === mix ? 'active' : ''}
+                  onClick={() => {
+                    setShuffled(mix)
+                    restart(id, color, mix)
+                  }}
+                >
+                  {mix ? shuffleLabel(rules) + ' start' : 'Standard start'}
+                </Button>
+              ))
+            )}
+          </div>
+          {newPieces(rules).length > 0 && (
+            <Button
+              className="secondary row"
+              onClick={() => {
+                setGuideOpen(true)
+                requestAnimationFrame(() => document.getElementById('piece-guide')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+              }}
+            >
+              <BookOpen size={16} /> How the new pieces move
+            </Button>
+          )}
           {families.map(([family, title]) => (
             <div key={family} className="stack variant-family">
               <small className="meta">{title}</small>
@@ -266,10 +401,7 @@ export function Variants() {
                       role="radio"
                       aria-checked={v.id === id}
                       className={v.id === id ? 'active' : ''}
-                      onClick={() => {
-                        choose(v.id)
-                        restart(v.id)
-                      }}
+                      onClick={() => pick(v.id)}
                     >
                       <b>{v.name}</b>
                       <small>{v.short}</small>
@@ -324,10 +456,10 @@ export function Variants() {
           )}
           {st.over && <div className="result">{verdict}</div>}
           <ol className="movelist">
-            {game.moves.map((m, i) =>
+            {turns(game.positions, game.moves).map((m, i, all) =>
               i % 2 ? null : (
                 <li key={i}>
-                  <span>{i / 2 + 1}.</span> {m} {game.moves[i + 1] ?? ''}
+                  <span>{i / 2 + 1}.</span> {m} {all[i + 1] ?? ''}
                 </li>
               ),
             )}
@@ -338,7 +470,7 @@ export function Variants() {
               ? 'The bot is an experimental material-and-activity search, not a strength rating.'
               : 'Pass the device after each move.'}{' '}
             {mine.length > 0 &&
-              'Played here: ' +
+              (isShuffled ? 'Shuffled starts played: ' : 'Played here: ') +
                 mine.length +
                 ' · White ' +
                 mine.filter((r) => r.result === '1-0').length +
@@ -373,8 +505,13 @@ export function Variants() {
             {note && <p className="meta">{note}</p>}
           </div>
         </details>
-        <details className="card rules" open={fairy.length > 0}>
-          <summary>Pieces explained</summary>
+        <details
+          id="piece-guide"
+          className="card rules"
+          open={guideOpen}
+          onToggle={(e) => setGuideOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary>{newPieces(rules).length ? 'How the new pieces move' : 'What changes in ' + rules.name}</summary>
           <PieceGuide key={rules.id} rules={rules} />
         </details>
         <details className="card rules">
