@@ -3,12 +3,13 @@ import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { useEffect, useState, useRef } from 'react'
 import { type Color, DEFAULT_POSITION } from 'chess.js'
-import { Cpu, Flag, Keyboard, Play, RotateCcw } from 'lucide-react'
+import { Cpu, Flag, Keyboard, Play, RotateCcw, Undo2 } from 'lucide-react'
 import { Board, clickSound } from './Board'
 import { parseMove, play, side, turn } from './chess'
 import { analyze, score, type Analysis } from './engine'
 import { useApp } from './store'
 import { CoachPanel, useCoach } from './Coach'
+import { useEvaluation } from './EvalBar'
 
 export type QuickGame = { color: Color; level: number; opening?: string }
 export function Spar({
@@ -45,6 +46,16 @@ export function Spar({
   const coach = useCoach({ start, moves, player, playing })
   const { hold, paused } = coach
   const seen = coach.at(current)
+  const evaluation = useEvaluation({
+    start,
+    moves: moves.slice(0, current),
+    player,
+    // The coach and the review already analyze the position on the board.
+    known: reviewing ? review : coach.score,
+    idle: phase === 'setup' || reviewing || coach.prefs.on,
+  })
+  // The start of the player's latest turn: their last move and any reply to it are undone.
+  const turnStart = moves.findLastIndex((_, i) => (i % 2 === 0) === (turn(start) === player))
   const sound = useRef(settings.sound)
   sound.current = settings.sound
 
@@ -104,6 +115,10 @@ export function Spar({
     jump(i)
     write('')
   }
+  function takeBack() {
+    coach.forget(turnStart)
+    resume(turnStart)
+  }
   function submit(s: string) {
     const move = parseMove(pos.fen(), s)
     if (!move) return warn('Enter a legal move.')
@@ -114,6 +129,7 @@ export function Spar({
   return (
     <Board
       player={player}
+      evaluation={phase === 'setup' ? undefined : evaluation}
       fen={board.fen()}
       hint={(reviewing || paused) && seen?.better ? seen.better.lan : undefined}
       last={board.history({ verbose: true }).at(-1)?.lan}
@@ -181,12 +197,18 @@ export function Spar({
               {goal ? ' / ' + goal : ''} {count === 1 && !goal ? 'move' : 'moves'} · Level{' '}
               {quick ? level / 5 + 1 : level}
             </p>
+            {(playing || ended) && !paused && (
+              <Button variant="secondary" disabled={turnStart < 0} onClick={takeBack}>
+                <Undo2 />
+                Take back
+              </Button>
+            )}
             <CoachPanel
               coach={coach}
               count={current}
               yours={board.turn() === player}
               reviewing={reviewing}
-              retry={() => resume(moves.length - 1)}
+              retry={takeBack}
             />
             <div className="moves scroll">
               {moves.map((m, i) => (

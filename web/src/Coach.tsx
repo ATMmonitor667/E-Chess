@@ -3,15 +3,15 @@ import type { Color } from 'chess.js'
 import { AudioLines, ChevronRight, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { play } from './chess'
 import { analyze, type Analysis } from './engine'
-import { explain, grades, spoken, type Verdict } from './explain'
+import { explain, explainReply, grades, spoken, type Note, type Verdict } from './explain'
 import { canSpeak, hush, say, useVoices } from './voice'
 import { IconButton } from './Board'
 import { Button } from './components/ui/button'
 
-type Prefs = { on: boolean; muted: boolean; pause: boolean; voice: string; rate: number }
+type Prefs = { on: boolean; muted: boolean; pause: boolean; full: boolean; voice: string; rate: number }
 const storageKey = 'e-chess-coach-v1'
 function read(): Prefs {
-  const initial = { on: false, muted: false, pause: true, voice: '', rate: 1 }
+  const initial = { on: false, muted: false, pause: true, full: true, voice: '', rate: 1 }
   try {
     return { ...initial, ...JSON.parse(localStorage.getItem(storageKey) ?? '{}') }
   } catch {
@@ -45,7 +45,10 @@ export function CoachToggle({ on, change }: { on: boolean; change: (on: boolean)
   )
 }
 
-const script = (v: Verdict) => spoken(v.san + '. ' + grades[v.grade] + '. ' + v.text.join(' '))
+function script(v: Verdict, full: boolean) {
+  const parts = full ? v.sections : v.sections.filter((s, i) => !i || s.title.startsWith('Stronger'))
+  return spoken([v.san + '.', grades[v.grade] + '.', ...parts.map((s) => s.text)].join(' '))
+}
 type Prepared = { before: Analysis; best: Analysis }
 
 export function useCoach({
@@ -61,9 +64,12 @@ export function useCoach({
 }) {
   const [prefs, change] = useCoachPrefs()
   const [verdicts, record] = useState<Record<string, Verdict | null>>({})
+  const [notes, jot] = useState<Record<string, Note>>({})
+  // The engine's view of each position, from the player's side. The evaluation bar shows it too.
+  const [scores, keep] = useState<Record<string, Analysis>>({})
   const [released, release] = useState('')
-  const latest = useRef(prefs)
-  latest.current = prefs
+  const latest = useRef({ prefs, verdicts, scores })
+  latest.current = { prefs, verdicts, scores }
   const pending = useRef(new Map<string, { result: Promise<Prepared>; request: AbortController }>())
   const id = moves.join(' ')
   const board = play(start, moves)
@@ -94,7 +100,25 @@ export function useCoach({
   }
 
   useEffect(() => {
-    if (on && playing && yours && !ended) prepare(moves)
+    if (!on || !playing || !yours || ended) return
+    let current = true
+    prepare(moves)
+      .then(({ before }) => {
+        if (!current) return
+        keep((all) => ({ ...all, [id]: before }))
+        if (!moves.length || notes[id]) return
+        const previous = moves.slice(0, -1).join(' ')
+        const { prefs, verdicts, scores } = latest.current
+        const note = explainReply(start, moves, before, scores[previous], verdicts[previous])
+        jot((all) => ({ ...all, [id]: note }))
+        if (!prefs.muted) say(spoken(note.text), prefs.voice, prefs.rate, true)
+      })
+      .catch(() => {
+        /* The next verdict reports the failure. */
+      })
+    return () => {
+      current = false
+    }
   }, [on, playing, yours, ended, id])
   useEffect(() => {
     if (!on || yours || !moves.length || judged !== undefined) return
@@ -107,18 +131,23 @@ export function useCoach({
       signal.throwIfAborted()
       const same = before.line[0] === moves.at(-1)
       let after = same ? best : await analyze(start, moves, player, signal, 20, 100000)
-      let verdict = explain({ start, moves, before, best, after })
+      keep((all) => ({ ...all, [id]: after }))
+      const recent = [2, 4, 6].flatMap(
+        (n) => latest.current.verdicts[moves.slice(0, -n).join(' ')]?.topics ?? [],
+      )
+      let verdict = explain({ start, moves, before, best, after, recent })
       if (verdict.bad) {
         const [top, reply] = await Promise.all([
           extend([...line, before.line[0]], best, signal),
           extend(moves, after, signal),
         ])
         after = reply
-        verdict = explain({ start, moves, before, best: top, after })
+        verdict = explain({ start, moves, before, best: top, after, recent })
       }
       if (signal.aborted) return
       record((all) => ({ ...all, [id]: verdict }))
-      if (!latest.current.muted) say(script(verdict), latest.current.voice, latest.current.rate)
+      const { prefs } = latest.current
+      if (!prefs.muted) say(script(verdict, prefs.full), prefs.voice, prefs.rate)
     }
     judge().catch(() => {
       if (!signal.aborted) record((all) => ({ ...all, [id]: null }))
@@ -156,6 +185,18 @@ export function useCoach({
       release(id)
     },
     at: (count: number) => verdicts[moves.slice(0, count).join(' ')],
+    note: (count: number) => notes[moves.slice(0, count).join(' ')],
+    score: scores[id],
+    // After a take back, everything later is explained afresh, even if the same move is played.
+    forget(count: number) {
+      hush()
+      const kept = moves.slice(0, count).join(' ').length
+      const trim = <T,>(all: Record<string, T>) =>
+        Object.fromEntries(Object.entries(all).filter(([key]) => key.length <= kept))
+      record(trim)
+      jot(trim)
+      release('')
+    },
   }
 }
 
@@ -174,13 +215,21 @@ export function CoachPanel({
   retry: () => void
 }) {
   const voices = useVoices()
+  const text = useRef<HTMLDivElement>(null)
   const { prefs, change, paused } = coach
+  useEffect(() => {
+    if (text.current) text.current.scrollTop = 0
+  }, [count])
   if (!prefs.on) return <CoachToggle on={false} change={(on) => change({ on })} />
   // After the opponent replies, the panel keeps showing the player's own last move.
   const verdict = coach.at(yours ? count - 1 : count)
+  const note = yours ? coach.note(count) : undefined
   const checking = verdict === undefined && !yours && count > 0 && !reviewing
-  const repeat = (voice = prefs.voice, rate = prefs.rate, text = verdict ? script(verdict) : 'Voice coach ready.') =>
-    say(text, voice, rate)
+  const repeat = (
+    voice = prefs.voice,
+    rate = prefs.rate,
+    text = verdict ? script(verdict, prefs.full) : '',
+  ) => say(text, voice, rate)
   return (
     <section className="coach" aria-label="Voice coach">
       <div className="row between">
@@ -198,13 +247,24 @@ export function CoachPanel({
           )}
         </span>
       </div>
-      <div aria-live={prefs.muted || !canSpeak ? 'polite' : 'off'}>
+      <div
+        className="coach-text"
+        ref={text}
+        tabIndex={0}
+        aria-label="Explanation"
+        aria-live={prefs.muted || !canSpeak ? 'polite' : 'off'}
+      >
         {verdict ? (
           <>
             <p className={'grade ' + verdict.grade}>
               {verdict.san} · {grades[verdict.grade]}
             </p>
-            <p>{verdict.text.join(' ')}</p>
+            {verdict.sections.map((s) => (
+              <div key={s.title}>
+                <h4>{s.title}</h4>
+                <p>{s.text}</p>
+              </div>
+            ))}
           </>
         ) : (
           <p>
@@ -217,16 +277,16 @@ export function CoachPanel({
                   : 'Play a move and I will explain it.'}
           </p>
         )}
+        {note && (
+          <div className="coach-note">
+            <h4>Your turn</h4>
+            <p>{note.text}</p>
+          </div>
+        )}
       </div>
       {paused && !reviewing && (
         <div className="row">
-          <Button
-            variant="default"
-            onClick={() => {
-              hush()
-              retry()
-            }}
-          >
+          <Button variant="default" onClick={retry}>
             <Undo2 />
             Try again
           </Button>
@@ -273,6 +333,14 @@ export function CoachPanel({
           ) : (
             <p>This browser has no speech, so explanations are shown as text.</p>
           )}
+          <label className="row between">
+            Read the full explanation aloud
+            <input
+              type="checkbox"
+              checked={prefs.full}
+              onChange={(e) => change({ full: e.target.checked })}
+            />
+          </label>
           <label className="row between">
             Pause after mistakes
             <input
