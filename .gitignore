@@ -1,2 +1,12 @@
 node_modules/
+dist/
+.site-release/
+.scratch/
+*.sqlite*
+*.pgn
+*.csv
+*.zst
+*.tsbuildinfo
 .env*
+.vercel/
+*.log

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="180" viewBox="0 0 480 180" preserveAspectRatio="xMaxYMid slice">
+  <defs>
+    <radialGradient id="halo"><stop stop-color="#ff8ac2" stop-opacity=".6"/><stop offset=".45" stop-color="#a579ff" stop-opacity=".42"/><stop offset="1" stop-color="#4f52dc" stop-opacity="0"/></radialGradient>
+    <radialGradient id="planet" cx=".26" cy=".12" r=".96"><stop stop-color="#fff1ac"/><stop offset=".35" stop-color="#ffac68"/><stop offset=".64" stop-color="#f56863"/><stop offset=".88" stop-color="#ac388c"/><stop offset="1" stop-color="#5a3079"/></radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".9" y2=".2"><stop stop-color="#ffebaa"/><stop offset=".6" stop-color="#ffcabf"/><stop offset="1" stop-color="#b97ade"/></linearGradient>
+    <linearGradient id="shade" x2=".85" y2="0"><stop stop-color="#121934"/><stop offset=".5" stop-color="#131c3d" stop-opacity=".94"/><stop offset="1" stop-color="#202354" stop-opacity="0"/></linearGradient>
+    <clipPath id="disc"><circle r="48"/></clipPath>
+    <path id="star" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1Z"/>
+  </defs>
+  <circle cx="370" cy="77" r="155" fill="url(#halo)"/>
+  <path fill="url(#shade)" d="M0 0H480V180H0Z"/>
+  <g fill="#fff7d6"><use href="#star" transform="translate(258 46) scale(.85)"/><use href="#star" transform="translate(425 118)"/><use href="#star" transform="translate(294 124) scale(.5)"/><use href="#star" transform="translate(444 28) scale(.5)"/></g>
+  <g transform="translate(366,80) rotate(-23)">
+    <ellipse rx="88" ry="15" stroke="#bd7eb8" stroke-width="7" fill="none"/>
+    <ellipse rx="96" ry="19" stroke="#ffa6a3" opacity=".8" fill="none"/>
+    <circle r="48" fill="url(#planet)"/>
+    <g clip-path="url(#disc)">
+      <path fill="none" stroke="#ffd195" opacity=".38" stroke-width="6" d="M-45-35Q0-10 45-35M-50-14Q-18-2 14-7"/>
+      <path fill="none" stroke="#fff2b2" opacity=".5" stroke-width="1.4" d="M-48-29Q-12-13 22-20M-60-8Q0 15 60-8"/>
+      <path fill="none" stroke="#842764" opacity=".35" stroke-width="8" d="M-50 15Q5 27 54 13M-50 31Q0 45 50 31"/>
+      <path fill="none" stroke="#ffe2ac" opacity=".37" stroke-width="2" d="M-45 24Q-19 34 17 31"/>
+    </g>
+    <path d="M-88 0A88 15 0 0 0 88 0" stroke="url(#rim)" stroke-width="7" fill="none"/>
+    <path d="M-96 0A96 20 0 0 0 96 0" stroke="#ffcab7" stroke-width="1.6" fill="none"/>
+    <path d="M-80 0A80 10 0 0 0 80 0" stroke="#ffe3c4" stroke-width="1" opacity=".8" fill="none"/>
+  </g>
+</svg>
