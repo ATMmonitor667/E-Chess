@@ -10,16 +10,23 @@ import {
   reach,
   setup,
   shuffle960,
+  shuffledStart,
+  shuffleLabel,
+  fairStart,
+  inCheck,
   status,
   san,
   standard,
   toFen,
   variants,
   readPosition,
+  readCastle,
+  writeCastle,
   gameRecord,
   type Position,
 } from '../src/fairy'
-import { reachable } from '../src/Lab'
+import { reachable } from '../src/guide'
+import { chess960Perft } from './chess960-fixtures'
 
 const rule = (id: string) => variants.find((v) => v.id === id)!
 function perft(pos: Position, depth: number): number {
@@ -180,4 +187,126 @@ test('variant positions round-trip through save and load', () => {
   const record = gameRecord(rule('mini'), setup(rule('mini')), ['c3', 'f4', 'Nd3'], '*')
   assert.match(record, /\[Variant "Mini 6 × 6"\]/)
   assert.match(record, /1\. c3 f4 2\. Nd3 \*$/)
+})
+
+test('Chess960 perft matches Stockfish, including the standard start 518', () => {
+  const c960 = rule('chess960')
+  const start = setup(c960, ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'])
+  assert.deepEqual([1, 2, 3].map((d) => perft(start, d)), [20, 400, 8902])
+  assert.ok(chess960Perft.length >= 20)
+  for (const { fen, counts } of chess960Perft) {
+    const pos = readPosition(fen, c960)
+    assert.equal(typeof pos, 'object', fen)
+    const depths = (counts[2] > 12000 ? [1, 2] : [1, 2, 3]) as number[]
+    assert.deepEqual(depths.map((d) => perft(pos as Position, d)), depths.map((d) => counts[d - 1]), fen)
+  }
+})
+
+test('Chess960 castling reads KQkq and file letters and moves king onto its rook', () => {
+  const c960 = rule('chess960')
+  const pos = fromFen('1r2k1r1/pppppppp/8/8/8/8/PPPPPPPP/1R2K1R1 w KQkq - 0 1', c960)
+  assert.equal(pos.castle, 'GBgb')
+  assert.equal(writeCastle(pos), 'KQkq')
+  // An inner rook needs its file letter so it is not confused with the outer one.
+  const inner = fromFen('rr2k3/8/8/8/8/8/8/RR2K3 w Bb - 0 1', c960)
+  assert.equal(inner.castle, 'Bb')
+  assert.match(toFen(inner), / w Bb /)
+  assert.equal(readCastle(inner, 'BAba'), 'BAba')
+  const castles = legal(pos).filter((m) => m.rook)
+  assert.deepEqual(castles.map((m) => san(pos, m)).sort(), ['O-O', 'O-O-O'])
+  const short = castles.find((m) => san(pos, m) === 'O-O')!
+  const long = castles.find((m) => san(pos, m) === 'O-O-O')!
+  assert.deepEqual([short.from, short.to, ...short.rook!], [4, 6, 6, 5])
+  assert.deepEqual([long.from, long.to, ...long.rook!], [4, 2, 1, 3])
+  const after = apply(pos, short)
+  assert.equal(after.board[6]?.type, 'k')
+  assert.equal(after.board[5]?.type, 'r')
+  assert.equal(after.castle, 'gb')
+  // King and rook may swap squares: king f1, rook g1 castling short.
+  const swap = fromFen('4k3/8/8/8/8/8/8/5KR1 w K - 0 1', c960)
+  const sw = legal(swap).find((m) => m.rook)!
+  assert.equal(san(swap, sw), 'O-O')
+  const done = apply(swap, sw)
+  assert.equal(done.board[6]?.type, 'k')
+  assert.equal(done.board[5]?.type, 'r')
+})
+
+/** A small seeded random function so a failing shuffle can be repeated. */
+function seeded(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+test('500 shuffled starts per variant follow the table and survive save and load', () => {
+  for (const rules of variants) {
+    const random = seeded(rules.id.length * 7919)
+    const w = rules.width,
+      h = rules.height
+    const seen = new Set<string>()
+    for (let i = 0; i < 500; i++) {
+      const pos = shuffledStart(rules, random)
+      const fen = toFen(pos)
+      seen.add(fen.split(' ')[0])
+      const at = (x: number, y: number) => pos.board[y * w + x]
+      const row = (y: number, c: 'w' | 'b') => Array.from({ length: w }, (_, x) => at(x, y)).map((p) => (p?.color === c ? p.type : ''))
+      assert.ok(fairStart(pos), rules.id + ' ' + fen)
+      assert.ok(!inCheck(pos, 'w') && !inCheck(pos, 'b'), fen)
+      if (rules.goal === 'race') {
+        const pieces = pos.board.flatMap((p, s) => (p ? [[p, s % w, Math.floor(s / w)] as const] : []))
+        assert.equal(pieces.length, 16)
+        for (const [p, x, y] of pieces) {
+          assert.ok(y < 2 && (p.color === 'w' ? x >= 4 : x < 4), fen)
+          assert.deepEqual(at(7 - x, y), { type: p.type, color: p.color === 'w' ? 'b' : 'w' }, fen)
+        }
+        const bishops = pieces.filter(([p]) => p.type === 'b' && p.color === 'w').map(([, x, y]) => (x + y) % 2)
+        assert.notEqual(bishops[0], bishops[1], fen)
+        assert.ok(legal(pos).length > 0)
+      } else {
+        const black = row(h - 1, 'b')
+        if (rules.goal === 'horde') assert.equal(fen.split(' ')[0].split('/').slice(1).join('/'), rules.start!.split(' ')[0].split('/').slice(1).join('/'))
+        else assert.deepEqual(row(0, 'w'), black, 'mirrored ' + fen)
+        const base = rules.back === 'random' ? 'rnbqkbnr'.split('') : rules.back
+        assert.deepEqual([...black].sort(), [...base].sort(), fen)
+        for (const t of ['b', 'w']) {
+          const files = black.flatMap((p, x) => (p === t ? [x % 2] : []))
+          if (files.length === 2) assert.notEqual(files[0], files[1], t + ' colours ' + fen)
+        }
+        const rooks = black.flatMap((p, x) => (p === 'r' ? [x] : []))
+        const k = black.indexOf('k')
+        if (rooks.length === 2) assert.ok(rooks[0] < k && k < rooks[1], 'king between rooks ' + fen)
+        if (rules.castling) assert.ok(pos.castle.length >= 2, 'castling rights ' + fen)
+        else assert.equal(pos.castle, '')
+      }
+      const back = readPosition(fen, rules)
+      assert.equal(typeof back, 'object', fen)
+      assert.equal(toFen(back as Position), fen)
+    }
+    assert.ok(seen.size > 50, rules.id + ' should give many different starts')
+  }
+  assert.deepEqual(
+    variants.map((v) => v.id + ':' + shuffleLabel(v)),
+    ['wizard:Shuffled', 'dragon:Shuffled', 'mini:Shuffled', 'threecheck:960', 'chess960:960', 'capablanca:Shuffled', 'hill:960', 'horde:Shuffled', 'antichess:960', 'racing:Shuffled'],
+  )
+})
+
+test('Capablanca shuffles still castle to the c and i files', () => {
+  const rules = rule('capablanca')
+  const random = seeded(42)
+  let found = 0
+  for (let i = 0; i < 200 && found < 5; i++) {
+    let pos = shuffledStart(rules, random)
+    // Clear everything between the king and its rooks so castling is available.
+    const w = rules.width
+    pos = { ...pos, board: pos.board.map((p, s) => (s < w && p && !['k', 'r'].includes(p.type) ? null : p)) }
+    for (const m of legal(pos).filter((x) => x.rook)) {
+      assert.ok([2, 8].includes(m.to), 'king lands on c1 or i1')
+      assert.ok([3, 7].includes(m.rook![1]), 'rook lands beside it')
+      found++
+    }
+  }
+  assert.ok(found >= 5)
 })

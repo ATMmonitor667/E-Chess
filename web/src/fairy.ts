@@ -31,6 +31,7 @@ export type Position = {
   board: (Man | null)[]
   turn: Side
   ep: number
+  /** Castling rights as rook files, uppercase for White (Shredder style, e.g. "HAha"). */
   castle: string
   half: number
   checks: Record<Side, number>
@@ -179,13 +180,14 @@ export const variants: Rules[] = [
     back: 'random',
     double: true,
     enPassant: true,
-    castling: false,
+    castling: true,
     promote: ['q', 'r', 'b', 'n'],
     blurb: 'Shuffled back rank. Unfamiliar geometry forces real threat scanning.',
     notes: [
       'Back ranks are shuffled the same way for both sides: bishops on opposite colors, king between the rooks.',
       'Normal pawn rules including double steps and en passant.',
-      'Castling is switched off until random castling is tested.',
+      'Castling: the king ends on c1 or g1 and the rook next to it on d1 or f1, as in normal chess, wherever they started. To castle, move the king onto its own rook.',
+      'Every square the king or that rook crosses must be empty, and the king may not start in, pass through or land in check.',
       ...common,
     ],
   },
@@ -344,13 +346,146 @@ export function setup(rules: Rules, back?: string[]): Position {
     board,
     turn: 'w',
     ep: -1,
-    castle: rules.castling ? 'KQkq' : '',
+    castle: '',
     half: 0,
     checks: { w: 0, b: 0 },
     seen: [],
   }
+  pos.castle = readCastle(pos, rules.castling ? 'KQkq' : '-')
   pos.seen = [positionKey(pos)]
   return pos
+}
+
+/** Only mirrored 8 x 8 back ranks have the 960 standard starts. Horde, Racing Kings and larger boards get an E-Chess shuffle. */
+export const shuffleLabel = (rules: Rules) =>
+  rules.width === 8 && rules.height === 8 && !rules.start ? '960' : 'Shuffled'
+
+/**
+ * Shuffles a back rank: two bishops (and two Wizards) go on opposite colours and the
+ * king stands between the rooks when the army has both. Other pieces go anywhere.
+ */
+export function shuffleBack(back: string[], random = Math.random) {
+  const pick = (n: number) => Math.floor(random() * n)
+  const pairOk = (row: string[], t: string) => {
+    const at = row.flatMap((p, x) => (p === t ? [x % 2] : []))
+    return at.length !== 2 || at[0] !== at[1]
+  }
+  for (;;) {
+    const row = [...back]
+    for (let i = row.length - 1; i > 0; i--) {
+      const j = pick(i + 1)
+      ;[row[i], row[j]] = [row[j], row[i]]
+    }
+    const rooks = row.flatMap((p, x) => (p === 'r' ? [x] : []))
+    const k = row.indexOf('k')
+    const between = rooks.length !== 2 || k < 0 || (rooks[0] < k && k < rooks[1])
+    if (between && pairOk(row, 'b') && pairOk(row, 'w')) return row
+  }
+}
+
+/** Racing Kings: White's eight pieces shuffled on e1-h2, Black mirrored on a1-d2. */
+function racingStart(rules: Rules, random: () => number) {
+  const army = 'kqrrbbnn'.split('')
+  for (;;) {
+    for (let i = army.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1))
+      ;[army[i], army[j]] = [army[j], army[i]]
+    }
+    // Slot s: file 4 + (s % 4), rank s < 4 ? 0 : 1. Bishops must sit on opposite colours.
+    const colour = (s: number) => (4 + (s % 4) + (s < 4 ? 0 : 1)) % 2
+    const bishops = army.flatMap((p, s) => (p === 'b' ? [colour(s)] : []))
+    if (bishops[0] === bishops[1]) continue
+    const board: (Man | null)[] = Array(rules.width * rules.height).fill(null)
+    army.forEach((type, s) => {
+      const x = 4 + (s % 4),
+        y = s < 4 ? 0 : 1
+      board[y * rules.width + x] = { type, color: 'w' }
+      board[y * rules.width + 7 - x] = { type, color: 'b' }
+    })
+    const pos: Position = { rules, board, turn: 'w', ep: -1, castle: '', half: 0, checks: { w: 0, b: 0 }, seen: [] }
+    return pos
+  }
+}
+
+/** A position is a fair start when nobody is in check and the side to move cannot win at once. */
+export function fairStart(pos: Position) {
+  if (!pos.rules.antichess && (inCheck(pos, 'w') || inCheck(pos, 'b'))) return false
+  const moves = legal(pos)
+  if (!moves.length) return false
+  return moves.every((m) => status(apply(pos, m, false)).winner !== pos.turn)
+}
+
+/**
+ * A shuffled start for any variant. Pass a seeded random function to repeat a start.
+ * Castling, where the variant has it, follows the Chess960 rules from the new squares.
+ */
+export function shuffledStart(rules: Rules, random = Math.random): Position {
+  for (;;) {
+    let pos: Position
+    if (rules.goal === 'race') pos = racingStart(rules, random)
+    else if (rules.goal === 'horde') {
+      const black = shuffleBack('rnbqkbnr'.split(''), random).join('')
+      const white = (rules.start ?? '').split(' ')[0].split('/').slice(1).join('/')
+      pos = fromFen(black + '/' + white + ' w kq - 0 1', rules)
+    } else {
+      const base = rules.back === 'random' ? 'rnbqkbnr'.split('') : rules.back
+      pos = setup({ ...rules, start: undefined }, shuffleBack(base, random))
+      pos.rules = rules
+    }
+    pos.seen = [positionKey(pos)]
+    if (fairStart(pos)) return pos
+  }
+}
+
+const backRank = (rules: Rules, c: Side) => (c === 'w' ? 0 : rules.height - 1)
+/** The rooks of colour c on its back rank, by file. */
+function homeRooks(pos: Position, c: Side) {
+  const { width: w } = pos.rules
+  const row = backRank(pos.rules, c) * w
+  const files: number[] = []
+  for (let x = 0; x < w; x++) {
+    const p = pos.board[row + x]
+    if (p?.type === 'r' && p.color === c) files.push(x)
+  }
+  return files
+}
+/** Turns a FEN castling field (KQkq, or X-FEN/Shredder file letters) into rook-file rights. */
+export function readCastle(pos: Position, field: string) {
+  const { width: w, castling } = pos.rules
+  if (!castling || !field || field === '-') return ''
+  const out: string[] = []
+  for (const ch of field) {
+    const c: Side = ch === ch.toUpperCase() ? 'w' : 'b'
+    const k = kingOf(pos, c)
+    const row = backRank(pos.rules, c)
+    if (k < 0 || Math.floor(k / w) !== row) continue
+    const rooks = homeRooks(pos, c)
+    const up = ch.toUpperCase()
+    let file = -1
+    if (up === 'K') file = rooks.filter((x) => x > k % w).pop() ?? -1
+    else if (up === 'Q') file = rooks.find((x) => x < k % w) ?? -1
+    else if (up >= 'A' && up <= 'L') file = up.charCodeAt(0) - 65
+    if (file < 0 || !rooks.includes(file) || file === k % w) continue
+    const letter = c === 'w' ? fileName(file).toUpperCase() : fileName(file)
+    if (!out.includes(letter)) out.push(letter)
+  }
+  return out.join('')
+}
+/** Writes rights as KQkq when the rook is the outermost one on its side, else as its file letter. */
+export function writeCastle(pos: Position) {
+  const { width: w } = pos.rules
+  const parts: [number, string][] = []
+  for (const letter of pos.castle) {
+    const c: Side = letter === letter.toUpperCase() ? 'w' : 'b'
+    const file = letter.toLowerCase().charCodeAt(0) - 97
+    const k = kingOf(pos, c) % w
+    const rooks = homeRooks(pos, c)
+    const king = file > k
+    const outer = king ? rooks.filter((x) => x > k).pop() : rooks.find((x) => x < k)
+    const text = outer === file ? (king ? 'K' : 'Q') : fileName(file).toUpperCase()
+    parts.push([(c === 'w' ? 0 : 2) + (king ? 0 : 1), c === 'w' ? text : text.toLowerCase()])
+  }
+  return parts.sort((a, b) => a[0] - b[0]).map((x) => x[1]).join('')
 }
 
 /** Reads the board, turn, castling and en passant fields of an 8x8 FEN. */
@@ -374,11 +509,12 @@ export function fromFen(fen: string, rules = standard): Position {
     board,
     turn: turn as Side,
     ep: ep === '-' ? -1 : (+ep.slice(1) - 1) * rules.width + ep.charCodeAt(0) - 97,
-    castle: rules.castling && castle !== '-' ? castle : '',
+    castle: '',
     half: +half || 0,
     checks: { w: 0, b: 0 },
     seen: [],
   }
+  pos.castle = readCastle(pos, castle)
   pos.seen = [positionKey(pos)]
   return pos
 }
@@ -399,7 +535,7 @@ export function toFen(pos: Position) {
     }
     rows.push(row + (gap || ''))
   }
-  return [rows.join('/'), pos.turn, pos.castle || '-', pos.ep < 0 ? '-' : squareName(pos.rules, pos.ep), pos.half, 1].join(' ')
+  return [rows.join('/'), pos.turn, writeCastle(pos) || '-', pos.ep < 0 ? '-' : squareName(pos.rules, pos.ep), pos.half, 1].join(' ')
 }
 export const positionKey = (pos: Position) => toFen(pos).split(' ').slice(0, 4).join(' ')
 
@@ -495,31 +631,31 @@ function pseudo(pos: Position) {
       else moves.push(base)
     }
   })
-  // Castling: the king lands two files from the corner (g/c on 8x8, i/c on 10x8) and the rook
-  // lands next to it on the inside. Squares between must be empty and the king's path safe.
+  // Castling, including Chess960: the king lands on the c or g file (c or i on 10 files) and the
+  // rook next to it on the inside, wherever they started. Every square either piece crosses or
+  // lands on must be empty apart from those two, and the king may not pass an attacked square.
+  // The king may stay where it is; legal() then checks the king is safe after the rook moves.
   if (pos.castle) {
     const c = pos.turn
     const k = kingOf(pos, c)
-    const row = c === 'w' ? 0 : (h - 1) * w
+    const row = backRank(pos.rules, c) * w
     const enemy = other(c)
-    for (const flag of c === 'w' ? ['K', 'Q'] : ['k', 'q']) {
-      if (!pos.castle.includes(flag) || k < 0 || Math.floor(k / w) !== Math.floor(row / w)) continue
-      const king = flag.toLowerCase() === 'k'
-      const rook = row + (king ? w - 1 : 0)
+    for (const letter of pos.castle) {
+      if ((letter === letter.toUpperCase()) !== (c === 'w') || k < 0 || Math.floor(k / w) * w !== row) continue
+      const rook = row + letter.toLowerCase().charCodeAt(0) - 97
       if (pos.board[rook]?.type !== 'r' || pos.board[rook]?.color !== c) continue
+      const king = rook > k
       const to = row + (king ? w - 2 : 2)
-      const rookTo = to + (king ? -1 : 1)
+      const rookTo = row + (king ? w - 3 : 3)
       const span = [k, to, rook, rookTo]
-      const lo = Math.min(...span),
-        hi = Math.max(...span)
       let clear = true
-      for (let i = lo; i <= hi; i++) if (i !== k && i !== rook && pos.board[i]) clear = false
+      for (let i = Math.min(...span); i <= Math.max(...span); i++) if (i !== k && i !== rook && pos.board[i]) clear = false
       const step = Math.sign(to - k)
       for (let i = k; clear; i += step) {
         if (attacked(pos, i, enemy)) clear = false
         if (i === to) break
       }
-      if (clear && to !== k) moves.push({ from: k, to, piece: 'k', rook: [rook, rookTo] })
+      if (clear) moves.push({ from: k, to, piece: 'k', rook: [rook, rookTo] })
     }
   }
   return moves
@@ -529,24 +665,29 @@ export function apply(pos: Position, m: VMove, record = true): Position {
   const { width: w } = pos.rules
   const board = pos.board.slice()
   const p = board[m.from]!
-  board[m.to] = m.promo ? { type: m.promo, color: p.color } : p
-  board[m.from] = null
-  if (m.ep) board[m.to + (p.color === 'w' ? -w : w)] = null
   if (m.rook) {
-    board[m.rook[1]] = board[m.rook[0]]
+    // Lift both pieces before placing either: in Chess960 they may land on each other's squares.
+    const rook = board[m.rook[0]]
+    board[m.from] = null
     board[m.rook[0]] = null
+    board[m.to] = p
+    board[m.rook[1]] = rook
+  } else {
+    board[m.to] = m.promo ? { type: m.promo, color: p.color } : p
+    board[m.from] = null
   }
+  if (m.ep) board[m.to + (p.color === 'w' ? -w : w)] = null
   let castle = pos.castle
   if (castle) {
-    const h = pos.rules.height
-    const corners: [number, string][] = [
-      [0, 'Q'],
-      [w - 1, 'K'],
-      [(h - 1) * w, 'q'],
-      [h * w - 1, 'k'],
-    ]
-    if (p.type === 'k') castle = castle.replace(p.color === 'w' ? /[KQ]/g : /[kq]/g, '')
-    for (const [sq, flag] of corners) if (m.from === sq || m.to === sq) castle = castle.replace(flag, '')
+    if (p.type === 'k') castle = castle.replace(p.color === 'w' ? /[A-L]/g : /[a-l]/g, '')
+    // A right ends when its rook leaves home or is captured there.
+    castle = [...castle]
+      .filter((letter) => {
+        const c: Side = letter === letter.toUpperCase() ? 'w' : 'b'
+        const sq = backRank(pos.rules, c) * w + letter.toLowerCase().charCodeAt(0) - 97
+        return m.from !== sq && m.to !== sq
+      })
+      .join('')
   }
   // Record an en passant square only when an enemy pawn could use it, as FEN does.
   const x = m.to % w
@@ -633,7 +774,7 @@ export function status(pos: Position): Status {
 export function san(pos: Position, m: VMove) {
   const name = squareName.bind(null, pos.rules)
   let text: string
-  if (m.rook) text = m.to > m.from ? 'O-O' : 'O-O-O'
+  if (m.rook) text = m.rook[0] > m.from ? 'O-O' : 'O-O-O'
   else if (m.piece === 'p') text = (m.captured ? fileName(m.from % pos.rules.width) + 'x' : '') + name(m.to) + (m.promo ? '=' + m.promo.toUpperCase() : '')
   else {
     const rivals = legal(pos).filter((o) => o.piece === m.piece && o.to === m.to && o.from !== m.from)
@@ -748,7 +889,6 @@ export function readPosition(text: string, rules: Rules): Position | string {
     if (kings('b') !== 1 || (rules.goal !== 'horde' && kings('w') !== 1)) return 'Each royal side needs exactly one king.'
     if (inCheck(pos, other(pos.turn))) return 'The side that just moved is still in check.'
   }
-  pos.castle = pos.castle.replace(/[^KQkq]/g, '')
   return pos
 }
 

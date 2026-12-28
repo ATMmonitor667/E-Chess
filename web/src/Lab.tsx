@@ -1,30 +1,19 @@
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useApp } from './store'
 import { Piece } from './Piece'
 import { BoardPlane } from './BoardPlane'
 import { useDrawing } from './Drawing'
+import { labPieces, reachable } from './guide'
+// Loaded on demand so Lab stays importable without a stylesheet (tests import reachable from here).
+const PieceCard = lazy(() => import('./PieceGuide').then((m) => ({ default: m.PieceCard })))
+export { reachable }
 
-export function reachable(type: string, x: number, y: number, a: number, b: number) {
-  const dx = Math.abs(x - a),
-    dy = Math.abs(y - b)
-  if (!dx && !dy) return false
-  if (type === 'w') return (dx === 1 && dy === 1) || dx * dy === 3
-  if (type === 'd') return dx === dy || dx * dy === 2
-  if (type === 'c') return dx === dy && dx <= 2
-  return dx * dy === 2 || dx === 0 || dy === 0
-}
-const pieces = [
-  ['w', 'Wizard', 'Step one square diagonally or jump three squares along one axis and one along the other.'],
-  ['d', 'Dragon', 'Slide like a bishop or jump like a knight.'],
-  ['c', 'Courier', 'Slide up to two squares diagonally.'],
-  ['t', 'Tower knight', 'Slide like a rook or jump like a knight.'],
-]
 export function Lab() {
   const { settings } = useApp()
   const [piece, choose] = useState(0)
-  const [type, title, description] = pieces[piece]
+  const [type, title, description] = labPieces[piece]
   const size = piece === 0 ? 10 : piece === 1 ? 12 : 8
   const height = Math.min(size, 10)
   const [[x, y], place] = useState([4, 4])
@@ -106,7 +95,7 @@ export function Lab() {
             warn('')
           }}
         >
-          {pieces.map((p, i) => (
+          {labPieces.map((p, i) => (
             <option value={i} key={i}>
               {p[1]}
             </option>
@@ -132,6 +121,12 @@ export function Lab() {
         >
           Reset board
         </Button>
+        <details className="pg-forge">
+          <summary>How the {title} plays</summary>
+          <Suspense fallback={null}>
+            <PieceCard key={type} type={type} />
+          </Suspense>
+        </details>
         <p className="meta">
           Empty-board movement preview. This sandbox runs separately from training and engine analysis.
         </p>
