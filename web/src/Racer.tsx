@@ -80,6 +80,9 @@ export function Racer() {
   const steps = useRef<ReturnType<typeof ladder> | undefined>(undefined)
   const saved = useRef(records)
   const run = useRef(0)
+  const entry = useRef<HTMLInputElement>(null)
+  // Set when a run is started from the keyboard, so typing works at once. Touch would open the phone keyboard.
+  const typing = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(
@@ -93,6 +96,9 @@ export function Racer() {
     [],
   )
   const running = !!race && !race.over
+  useEffect(() => {
+    if (running && typing.current) entry.current?.focus({ preventScroll: true })
+  }, [running])
   useEffect(() => {
     if (!running) return
     const id = setInterval(() => {
@@ -140,16 +146,17 @@ export function Racer() {
   }
   async function advance() {
     const mine = run.current
+    flash(undefined)
     const drill = await steps.current!.next(current.current!.score)
     if (mine !== run.current) return
     const next = deal(current.current!, drill, Date.now())
-    flash(undefined)
     if (!drill) return stop(next)
     keep(next)
     show({ fen: drill.fen, last: drill.last, player: turn(drill.fen) })
     unlock(true)
   }
-  function begin(mode: ModeId) {
+  function begin(mode: ModeId, keyboard: boolean) {
+    typing.current = keyboard
     run.current++
     clearTimeout(timer.current)
     setReview(undefined)
@@ -191,7 +198,10 @@ export function Racer() {
     e.preventDefault()
     if (!open) return
     const move = parseMove(view.fen, text)
-    if (!move) return warn(text.trim() ? 'Not a legal move here.' : 'Type a move such as Nf3.')
+    if (!move) {
+      entry.current?.select()
+      return warn(text.trim() ? 'Not a legal move here.' : 'Type a move such as Nf3.')
+    }
     warn('')
     type('')
     answer(move.lan)
@@ -207,8 +217,12 @@ export function Racer() {
             miss ends the run. One wrong move counts as a miss.
           </p>
           <div className="racer-modes">
-            {modes.map((m) => (
-              <Button key={m.id} onClick={() => begin(m.id)}>
+            {modes.map((m, i) => (
+              <Button
+                key={m.id}
+                autoFocus={typing.current && i === 0}
+                onClick={(e) => begin(m.id, e.detail === 0)}
+              >
                 {m.limit ? <Timer /> : <Endless />}
                 <span>
                   <b>{m.name}</b>
@@ -262,6 +276,7 @@ export function Racer() {
             {running && (
               <form className="racer-entry" onSubmit={enter}>
                 <Input
+                  ref={entry}
                   aria-label="Type your move"
                   placeholder="Or type a move, such as Nf3"
                   autoComplete="off"
@@ -303,7 +318,7 @@ export function Racer() {
             {race.drill && (
               <>
                 <b>{side(view.player)} to move</b>
-                {race.drill.rating && <span> · puzzle rating {race.drill.rating}</span>}
+                {race.drill.rating && <span> · rated {race.drill.rating}</span>}
               </>
             )}
           </p>
@@ -340,12 +355,13 @@ export function Racer() {
                 </>
               )}
             </dl>
-            <Button variant="default" onClick={() => begin(race.mode)}>
+            <Button variant="default" onClick={(e) => begin(race.mode, e.detail === 0)}>
               <RotateCcw /> Play again
             </Button>
             <Button
               variant="secondary"
-              onClick={() => {
+              onClick={(e) => {
+                typing.current = e.detail === 0
                 flash(undefined)
                 setReview(undefined)
                 setRace(undefined)
