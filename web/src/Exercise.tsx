@@ -20,7 +20,6 @@ import {
   Lightbulb,
   Pause,
   Play,
-  Plus,
   Puzzle,
   RotateCcw,
   SkipForward,
@@ -30,7 +29,6 @@ import {
 import { type Move } from 'chess.js'
 import {
   followUp,
-  key,
   label,
   matchLine,
   motifOf,
@@ -88,7 +86,7 @@ export function Exercise({
   retry,
   nextLabel,
 }: Props) {
-  const { attempts, save, spar, go, notes } = useApp()
+  const { attempts, save, spar, go } = useApp()
   const Icon = icons[d.kind]
   const isGame = d.kind === 'Rematch'
   const planning = calculation || isGame
@@ -133,6 +131,7 @@ export function Exercise({
     setInput(move.san)
     warn('')
     setRedo([])
+    void submit(false, move.san)
   }
   function undo() {
     if (input) {
@@ -148,7 +147,6 @@ export function Exercise({
     const a = r.attempt
     save({
       attempts: [...attempts, a],
-      ...(d.kind === 'Opening' && note.trim() ? { notes: { ...notes, [key(d.fen)]: note.trim() } } : {}),
     })
     finish(r)
     const seq = r.actual ? [...chosen.slice(0, a.depth + 1), ...r.actual.line] : r.line
@@ -157,10 +155,11 @@ export function Exercise({
     wait(false)
   }
 
-  async function submit(giveUp = false) {
+  // Moves are judged as soon as they are played. Calculation also needs an evaluation of the final position.
+  async function submit(giveUp = false, san = staged?.san, verdict = prediction) {
     if (busy || result) return
-    if (!giveUp && !staged) return warn('Choose a legal move on the board or enter SAN such as Nf3.')
-    const chosen = giveUp ? moves : [...moves, staged!.san]
+    if (!giveUp && !san) return warn('Choose a legal move on the board or enter SAN such as Nf3.')
+    const chosen = giveUp ? moves : [...moves, san!]
     const after = play(d.fen, chosen)
     if (planning && !giveUp && chosen.length < limit && !after.isGameOver()) {
       setMoves(chosen)
@@ -169,10 +168,10 @@ export function Exercise({
       return
     }
     if (calculation && !giveUp) {
+      if (!verdict) return
       const other = parseMove(d.fen, candidate)
       if (!other || other.san === chosen[0])
         return warn('Enter a different legal candidate from the starting position.')
-      if (!prediction) return warn('Choose an evaluation for the final position.')
     }
     const known = expected.map((m) => m.san)
     const match = matchLine(d.fen, known, chosen)
@@ -214,15 +213,8 @@ export function Exercise({
         chosen,
       )
     }
-    if (d.kind === 'Opening' || d.kind === 'History') {
-      const feedback =
-        d.kind === 'Opening'
-          ? match.first
-            ? 'You recalled the line.'
-            : 'This differs from the repertoire.'
-          : match.first
-            ? 'You matched the game.'
-            : 'The player chose a different move.'
+    if (d.kind === 'History') {
+      const feedback = match.first ? 'You matched the game.' : 'The player chose a different move.'
       return record({ attempt, line: known, feedback }, chosen)
     }
     if (!isGame && !calculation && match.full)
@@ -267,7 +259,7 @@ export function Exercise({
               ? 'This line needs further review.'
               : 'Compare the reply with the reference line.')
       } else if (isGame) feedback = 'You anticipated the engine line.'
-      if (calculation) attempt.judgment = prediction === evaluate(await check(chosen))
+      if (calculation) attempt.judgment = verdict === evaluate(await check(chosen))
       if (!request.signal.aborted) record({ attempt, line, actual, best, feedback }, chosen)
     } catch {
       if (request.signal.aborted) return
@@ -447,7 +439,6 @@ export function Exercise({
               <p>Evaluation {a.judgment ? 'matched' : 'differed from'} Stockfish.</p>
             )}
             {d.idea && <p>{d.idea}</p>}
-            {d.kind === 'Opening' && notes[key(d.fen)] && <p>Your plan · {notes[key(d.fen)]}</p>}
             {d.url && (
               <a className="meta" href={d.url} target="_blank" rel="noreferrer">
                 {d.source ??
@@ -516,24 +507,35 @@ export function Exercise({
                   Ply {moves.length + 1} of {limit} · Right-click to mark threats
                 </div>
                 {calculation && !add && (
-                  <select
-                    aria-label="Endpoint evaluation"
-                    value={prediction}
-                    onChange={(e) => setPrediction(e.target.value)}
-                  >
-                    <option value="">Evaluate for {side(player)}</option>
-                    {['Winning', 'Better', 'Equal', 'Worse', 'Losing'].map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
+                  <div className="stack compact-gap">
+                    {staged
+                      ? 'How does ' + side(player) + ' stand now?'
+                      : 'Play the last move, then judge it.'}
+                    <div className="moves" role="group" aria-label="Endpoint evaluation">
+                      {['Winning', 'Better', 'Equal', 'Worse', 'Losing'].map((s) => (
+                        <Button
+                          key={s}
+                          type="button"
+                          disabled={!staged || busy}
+                          className={prediction === s ? 'active' : ''}
+                          onClick={() => {
+                            setPrediction(s)
+                            void submit(false, staged?.san, s)
+                          }}
+                        >
+                          {s}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             )}
             {moves.length > 0 && <div className="moves">{moves.join(' ')}</div>}
-            {(d.kind === 'Opening' || planning) && (
+            {planning && (
               <Input
                 className="note"
-                placeholder={d.kind === 'Opening' ? 'Your plan (optional)' : 'Reasoning (optional)'}
+                placeholder="Reasoning (optional)"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
@@ -541,9 +543,9 @@ export function Exercise({
             <div className="movebox">
               <Keyboard size={20} />
               <Input
-                aria-label="Your move"
+                aria-label="Type a move and press Enter"
                 autoComplete="off"
-                placeholder="Enter move (SAN)"
+                placeholder="Or type a move and press Enter"
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value)
@@ -571,23 +573,18 @@ export function Exercise({
                   : 'Try moving to ' + step.to + '.'}
               </div>
             )}
-            <Button variant="default" type="submit" disabled={busy}>
-              {busy ? (
-                <>
-                  <Cpu />
-                  Checking line…
-                </>
-              ) : add ? (
-                <>
-                  <Plus />
-                  Add move
-                </>
-              ) : (
-                <>
-                  <Check /> {planning ? 'Check line' : 'Submit move'}
-                </>
-              )}
-            </Button>
+            {isGame && error && staged && !busy && (
+              <Button variant="secondary" type="submit">
+                <RotateCcw />
+                Check again
+              </Button>
+            )}
+            {busy && (
+              <div className="tip" role="status">
+                <Cpu size={16} />
+                Checking your line…
+              </div>
+            )}
             <div className="actions">
               {!planning && (
                 <Button

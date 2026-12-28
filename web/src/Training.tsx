@@ -1,35 +1,23 @@
 import { Button } from './components/ui/button'
 import { useRef, useState } from 'react'
 import { Emblem } from './Artwork'
-import {
-  Brain,
-  Cpu,
-  Download,
-  Lightbulb,
-  PencilLine,
-  Play,
-  Repeat,
-  RotateCcw,
-  Sparkles,
-  Target,
-} from 'lucide-react'
+import { Brain, Cpu, Lightbulb, Play, Repeat, RotateCcw, Sparkles, Target } from 'lucide-react'
 import {
   bands,
   dailyBand,
   day,
-  exportStudy,
   followUp,
-  key,
   label,
   motifs,
   pick,
-  play,
   pool,
   reviewAt,
   type Drill,
   type Page,
 } from './chess'
-import { endings, historyPack, openings } from './study'
+import { endings, historyPack } from './study'
+import { nextLine, openings } from './repertoire'
+import { OpeningDrill, Openings } from './Openings'
 import { useApp } from './store'
 import { loadPuzzles, usePuzzles } from './library'
 import { DailySummary, Exercise } from './Exercise'
@@ -38,6 +26,7 @@ type Props = { page: Page; initial?: Drill }
 // Tactics and daily training wait for the first database batch, or for the bundled pack to take over.
 export function Training(props: Props) {
   const { attempts } = useApp()
+  const study = props.page === 'openings'
   const needed = !props.initial && (props.page === 'today' || props.page === 'tactics')
   const band = props.page === 'today' ? dailyBand(attempts) : 3
   const { ready } = usePuzzles(
@@ -48,11 +37,12 @@ export function Training(props: Props) {
   )
   const [open, show] = useState(ready)
   if (!open && ready) show(true)
+  if (study) return <Openings />
   return open || ready ? <Session {...props} /> : <p className="meta">Loading puzzles…</p>
 }
 
 function Session({ page, initial }: Props) {
-  const { go, queue, attempts, spar, notes, save } = useApp()
+  const { go, queue, attempts, spar } = useApp()
   const today = page === 'today'
   const seen = attempts.map((a) => a.id)
   const completed = attempts.filter((a) => a.daily && day(a.at) === day())
@@ -68,14 +58,7 @@ function Session({ page, initial }: Props) {
     [...seen, ...skips],
     today || page === 'tactics',
   )
-  const catalog =
-    page === 'openings'
-      ? openings
-      : page === 'endgames'
-        ? endings
-        : page === 'history'
-          ? historyPack
-          : pool(band, motif)
+  const catalog = page === 'endgames' ? endings : page === 'history' ? historyPack : pool(band, motif)
 
   function daily(avoid?: string) {
     const due = queue.filter(
@@ -83,7 +66,7 @@ function Session({ page, initial }: Props) {
     )
     const slot = completed.length % 5
     if (slot < 2 && due.length) return due[0]
-    if (slot === 3) return pick(openings, seen, avoid)
+    if (slot === 3) return nextLine(attempts, avoid)
     if (slot === 4) return pick(endings, seen, avoid)
     const target = queue.find((q) => completed.some((a) => a.id === q.id))
     const related = target && followUp(target, [...seen, ...skips, avoid ?? ''])
@@ -92,12 +75,10 @@ function Session({ page, initial }: Props) {
     return pick(preferred.some((p) => !seen.includes(p.id)) ? preferred : pool(0), [...seen, ...skips], avoid)
   }
   const [d, choose] = useState<Drill>(() => initial ?? (today ? daily() : pick(catalog, seen)))
-  const [editing, edit] = useState(false)
   const [done, complete] = useState(false)
   function change(next: Drill) {
     choose(next)
     reset((r) => r + 1)
-    edit(false)
   }
   function advance(skip = false) {
     if (skip) setSkips((prev) => [...prev, d.id])
@@ -192,50 +173,16 @@ function Session({ page, initial }: Props) {
           </option>
         ))}
       </select>
-      {d.kind === 'Opening' && (
-        <div className="mini">{d.setup?.map((m, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + m).join(' ')}</div>
-      )}
       {d.kind === 'History' && (
         <p>Guess the move from a historic game. The players and result appear after you commit.</p>
       )}
     </section>
   )
-  const after = d.kind === 'Opening' ? play(d.fen, d.line).fen() : d.fen
   const extras = (
     <section className="card stack compact">
-      {d.kind === 'Opening' && (
-        <>
-          <div className="row between">
-            <Button className="plain" onClick={() => edit(!editing)}>
-              <PencilLine />
-              Plan notes
-            </Button>
-            <a
-              className="plain"
-              download={d.id + '.pgn'}
-              href={'data:application/x-chess-pgn;charset=utf-8,' + encodeURIComponent(exportStudy(d))}
-            >
-              <Download />
-              Study PGN
-            </a>
-          </div>
-          {editing && (
-            <textarea
-              aria-label="Plan notes"
-              value={notes[key(d.fen)] ?? ''}
-              placeholder="Write a plan for this position…"
-              onChange={(e) => save({ notes: { ...notes, [key(d.fen)]: e.target.value } })}
-            />
-          )}
-          <Button variant="secondary" onClick={() => spar(after, d.fen.split(' ')[1] === 'w' ? 'w' : 'b')}>
-            <Cpu />
-            Play the middlegame
-          </Button>
-        </>
-      )}
       <Button className="plain" onClick={() => spar(d.fen)}>
         <Cpu />
-        {d.kind === 'Opening' ? 'Explore a deviation' : 'Spar from this position'}
+        Spar from this position
       </Button>
     </section>
   )
@@ -269,6 +216,22 @@ function Session({ page, initial }: Props) {
       </Button>
     </div>
   )
+  const finishing = today && completed.length === 5 ? 'Finish session' : undefined
+  const opening = openings.find((l) => l.id === d.id)
+  if (opening)
+    return (
+      <OpeningDrill
+        key={d.id + revision}
+        line={opening}
+        daily={today}
+        header={<DailySummary count={completed.length} />}
+        footer={shortcuts}
+        next={() => advance()}
+        nextLabel={finishing ?? 'Next exercise'}
+        skip={() => advance(true)}
+        again={() => change(d)}
+      />
+    )
   return (
     <Exercise
       drill={d}
@@ -277,9 +240,7 @@ function Session({ page, initial }: Props) {
       retry={() => change(d)}
       daily={today}
       next={() => advance()}
-      nextLabel={
-        today && completed.length === 5 ? 'Finish session' : page === 'queue' ? 'Back to queue' : undefined
-      }
+      nextLabel={finishing ?? (page === 'queue' ? 'Back to queue' : undefined)}
       skip={page === 'queue' ? undefined : () => advance(true)}
       header={
         today ? (
@@ -368,7 +329,8 @@ export function Progress() {
           )
         })}
         <p className="meta">
-          First move matched or accepted. History and openings measure recall. Unresolved lines are excluded.
+          First move matched or accepted. An opening counts when the whole line was recalled. Unresolved lines
+          are excluded.
         </p>
         <div className="breakdown">
           {(['line', 'reply', 'judgment'] as const).map((k, i) => {

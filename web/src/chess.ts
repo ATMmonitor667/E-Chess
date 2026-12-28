@@ -31,6 +31,7 @@ export type Drill = {
   intro?: string
   setup?: string[]
   source?: string
+  notes?: string[]
 }
 export type Game = { name: string; start: string; moves: string[]; result: string }
 export type Attempt = {
@@ -48,6 +49,8 @@ export type Attempt = {
   note?: string
   marks?: string[]
   daily?: boolean
+  // Plies missed in a full opening line. Empty after a clean recall.
+  missed?: number[]
 }
 
 export const side = (c: Color) => (c === 'w' ? 'White' : 'Black')
@@ -211,8 +214,12 @@ export function matchLine(fen: string, answer: string[], input: string[]) {
   }
 }
 export function exportStudy(d: Drill) {
-  const board = play(DEFAULT_POSITION, [...(d.setup ?? []), ...d.line])
+  const board = play(DEFAULT_POSITION, d.setup)
   board.setHeader('Event', d.title ?? 'E-Chess')
-  if (d.idea) board.setComment(d.idea)
+  d.line.forEach((move, i) => {
+    board.move(move)
+    if (d.notes?.[i]) board.setComment(d.notes[i])
+  })
+  if (d.idea) board.setComment([board.getComment(), d.idea].filter(Boolean).join(' '))
   return board.pgn()
 }
