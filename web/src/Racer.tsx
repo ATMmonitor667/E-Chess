@@ -28,8 +28,9 @@ import {
 } from './race'
 import './racer.css'
 
+// Tactics from other games have only estimated ratings, which would make the climb uneven.
 const source: Source = async (min, max, seen, limit) =>
-  (await fetchPuzzles({ min, max, seen, limit })).rows.map(puzzle)
+  (await fetchPuzzles({ min, max, seen, limit, source: 'lichess' })).rows.map(puzzle)
 
 const replyDelay = 280
 const nextDelay = 550
