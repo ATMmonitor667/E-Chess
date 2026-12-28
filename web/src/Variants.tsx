@@ -6,6 +6,7 @@ import { IconButton, clickSound } from './Board'
 import { Piece } from './Piece'
 import { useApp } from './store'
 import { VBoard, type Mark } from './VBoard'
+import { PieceGuide } from './PieceGuide'
 import {
   apply,
   botMove,
@@ -373,6 +374,10 @@ export function Variants() {
           </div>
         </details>
         <details className="card rules" open={fairy.length > 0}>
+          <summary>Pieces explained</summary>
+          <PieceGuide key={rules.id} rules={rules} />
+        </details>
+        <details className="card rules">
           <summary>Rules</summary>
           <ul>
             {rules.notes.map((n) => (

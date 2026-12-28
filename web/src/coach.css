@@ -1,0 +1,83 @@
+.coach,
+.coach-toggle {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--input);
+}
+.coach {
+  display: grid;
+  gap: 10px;
+}
+.coach h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+.coach h3 svg,
+.coach-toggle > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--accent);
+}
+.coach p {
+  color: var(--text);
+  line-height: 1.5;
+}
+.coach .grade {
+  margin-bottom: 4px;
+  font-weight: 760;
+  color: #a2da64;
+}
+.coach .grade.inaccuracy {
+  color: #ffce6c;
+}
+.coach .grade.mistake {
+  color: #ffab6b;
+}
+.coach .grade.blunder {
+  color: #ff8d85;
+}
+.coach .link {
+  justify-self: start;
+}
+.coach summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.coach details .stack {
+  margin-top: 12px;
+}
+.coach-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.coach-toggle span {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.coach-toggle small {
+  color: var(--muted);
+}
+.Studio .coach .grade {
+  color: #3a7a1c;
+}
+.Studio .coach .grade.inaccuracy {
+  color: #8a6100;
+}
+.Studio .coach .grade.mistake {
+  color: #a84a06;
+}
+.Studio .coach .grade.blunder {
+  color: #b8261d;
+}
