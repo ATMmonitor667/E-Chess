@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
 import { matchLine, puzzle } from '../src/chess'
 // @ts-expect-error Plain JavaScript shared with the command-line script.
-import { findAll, readGame, splitGames } from '../scripts/game-tactics.mjs'
+import { findAll, readEval, readGame, splitGames } from '../scripts/game-tactics.mjs'
 // @ts-expect-error Plain JavaScript shared with the command-line script.
 import { isFirstMove, isMistake, isNextMove, MATE, themes, toRow } from '../scripts/tactic-rules.mjs'
 
@@ -61,6 +61,17 @@ test('games are split and read with their link and opening', async () => {
   assert.equal(readGame(games[0]).opening, 'Bishops_Opening_Test')
   assert.equal(readGame(games[1]).url, '')
   assert.equal(readGame(mate.replace('[Result', '[Variant "Atomic"]\n[Result')), undefined)
+})
+test('scores saved by Lichess are read from the side of White', () => {
+  assert.equal(readEval('[%eval -0.35] [%clk 0:01:00]'), -35)
+  assert.equal(readEval('[%eval #3]'), MATE - 3)
+  assert.equal(readEval('[%eval #-3]'), -(MATE - 3))
+  assert.equal(readEval('a quiet move'), undefined)
+  const pgn = '[Result "1-0"]\n\n1. e4 { [%eval 0.3] } e5 { [%eval 0.2] } 2. Nf3 { [%eval 0.1] } Nc6 1-0'
+  assert.deepEqual(readGame(pgn).evals, [30, 20, 10, undefined])
+  assert.equal(readGame(pgn.replace('{ [%eval 0.2] }', '')).evals, undefined)
+  const twice = pgn.replace('{ [%eval 0.2] }', '{ [%eval 0.2] } { Inaccuracy. }')
+  assert.deepEqual(readGame(twice).evals, [30, 20, 10, undefined])
 })
 test('a tactic needs a mistake and exactly one winning reply', () => {
   assert.ok(isMistake(0, 500))

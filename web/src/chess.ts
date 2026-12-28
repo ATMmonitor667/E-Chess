@@ -30,9 +30,11 @@ export type Drill = {
   rating?: number
   intro?: string
   setup?: string[]
+  origin?: Origin
   source?: string
   notes?: string[]
 }
+export type Origin = 'lichess' | 'game'
 export type Game = { name: string; start: string; moves: string[]; result: string }
 export type Attempt = {
   id: string
@@ -108,7 +110,7 @@ export function importGame(text: string): Game {
   }
 }
 
-export type PuzzleRow = (typeof data)[number]
+export type PuzzleRow = (typeof data)[number] & { source?: string }
 export function puzzle(row: PuzzleRow): Drill {
   const [last, ...line] = words(row.moves)
   const board = play(row.fen, [last])
@@ -121,15 +123,28 @@ export function puzzle(row: PuzzleRow): Drill {
     theme: row.themes,
     rating: row.rating,
     url: row.url,
+    origin: row.source === 'game' ? 'game' : 'lichess',
   }
 }
+// Ratings of tactics from other games are estimates, often a few hundred points off, so they are rounded.
+export const ratingOf = (d: Drill) =>
+  d.origin === 'game' ? 'about ' + Math.round(d.rating! / 50) * 50 : String(d.rating)
 // The bundled pack always works offline. Batches from the puzzle database are added to the pool.
 export const puzzles = data.map(puzzle)
 const loaded = new Map<string, Drill>()
 export function addPuzzles(rows: PuzzleRow[]) {
   for (const row of rows) if (!loaded.has(row.id)) loaded.set(row.id, puzzle(row))
 }
-export const bands = ['Mixed', '1000–1599', '1600–1899', '1900–2199', '2200–2599', '2600+']
+export const bands = [
+  'Mixed',
+  '400–699',
+  '700–999',
+  '1000–1599',
+  '1600–1899',
+  '1900–2199',
+  '2200–2599',
+  '2600+',
+]
 export const motifs = [
   'fork',
   'pin',
@@ -143,13 +158,17 @@ export const motifs = [
 export const label = (s: string) => s.replace(/([A-Z]|\d)/g, ' $1').replace(/^./, (a) => a.toUpperCase())
 // Rating limits for a difficulty band, lower inclusive and upper exclusive.
 export function range(band: number): [number, number] {
-  const thresholds = [0, 1000, 1600, 1900, 2200, 2600, 9999]
+  const thresholds = [0, 400, 700, 1000, 1600, 1900, 2200, 2600, 9999]
   return band ? [thresholds[band], thresholds[band + 1]] : [0, 9999]
 }
-export function pool(band: number, motif = '') {
+export function pool(band: number, motif = '', origin = '') {
   const [min, max] = range(band)
   return [...loaded.values(), ...puzzles.filter((d) => !loaded.has(d.id))].filter(
-    (d) => d.rating! >= min && d.rating! < max && (!motif || words(d.theme!).includes(motif)),
+    (d) =>
+      d.rating! >= min &&
+      d.rating! < max &&
+      (!motif || words(d.theme!).includes(motif)) &&
+      (!origin || d.origin === origin),
   )
 }
 export function pick(drills: Drill[], seen: string[], avoid?: string) {
@@ -161,10 +180,12 @@ export function pick(drills: Drill[], seen: string[], avoid?: string) {
   )
 }
 export const motifOf = (d: Drill) => motifs.find((m) => words(d.theme ?? '').includes(m))
+// Where tactics practice starts. Daily training moves one band up or down from here.
+export const startBand = bands.indexOf('1900–2199')
 export function dailyBand(attempts: Attempt[]) {
   const tests = attempts.filter((a) => a.kind === 'Tactics').slice(-5)
   const n = tests.filter((a) => a.correct && a.line).length
-  return tests.length < 5 ? 3 : n >= 4 ? 4 : n <= 1 ? 2 : 3
+  return tests.length < 5 ? startBand : n >= 4 ? startBand + 1 : n <= 1 ? startBand - 1 : startBand
 }
 export function followUp(d: Drill, seen: string[]) {
   const motif = motifOf(d)

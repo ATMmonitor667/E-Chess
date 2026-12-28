@@ -12,7 +12,9 @@ import {
   pick,
   pool,
   reviewAt,
+  startBand,
   type Drill,
+  type Origin,
   type Page,
 } from './chess'
 import { endings, historyPack } from './study'
@@ -28,7 +30,7 @@ export function Training(props: Props) {
   const { attempts } = useApp()
   const study = props.page === 'openings'
   const needed = !props.initial && (props.page === 'today' || props.page === 'tactics')
-  const band = props.page === 'today' ? dailyBand(attempts) : 3
+  const band = props.page === 'today' ? dailyBand(attempts) : startBand
   const { ready } = usePuzzles(
     band,
     '',
@@ -46,8 +48,9 @@ function Session({ page, initial }: Props) {
   const today = page === 'today'
   const seen = attempts.map((a) => a.id)
   const completed = attempts.filter((a) => a.daily && day(a.at) === day())
-  const [band, setBand] = useState(initial ? 0 : 3)
+  const [band, setBand] = useState(initial ? 0 : startBand)
   const [motif, filter] = useState('')
+  const [source, setSource] = useState<Origin | ''>('')
   const [calculate, setCalc] = useState(false)
   const [revision, reset] = useState(0)
   const [skips, setSkips] = useState<string[]>([])
@@ -57,8 +60,9 @@ function Session({ page, initial }: Props) {
     today ? '' : motif,
     [...seen, ...skips],
     today || page === 'tactics',
+    today ? '' : source,
   )
-  const catalog = page === 'endgames' ? endings : page === 'history' ? historyPack : pool(band, motif)
+  const catalog = page === 'endgames' ? endings : page === 'history' ? historyPack : pool(band, motif, source)
 
   function daily(avoid?: string) {
     const due = queue.filter(
@@ -93,13 +97,14 @@ function Session({ page, initial }: Props) {
     const following = catalog[(catalog.indexOf(d) + 1) % catalog.length]
     change(today ? daily(d.id) : page === 'tactics' ? pick(catalog, [...seen, ...skips], d.id) : following)
   }
-  async function setPack(nextBand: number, nextMotif: string) {
+  async function setPack(nextBand: number, nextMotif: string, nextSource = source) {
     const id = ++request.current
     setBand(nextBand)
     filter(nextMotif)
-    await loadPuzzles(nextBand, nextMotif, [...seen, ...skips])
+    setSource(nextSource)
+    await loadPuzzles(nextBand, nextMotif, [...seen, ...skips], nextSource)
     if (id !== request.current) return
-    const list = pool(nextBand, nextMotif)
+    const list = pool(nextBand, nextMotif, nextSource)
     if (list.length) change(pick(list, [...seen, ...skips]))
   }
   const filters = (
@@ -126,6 +131,15 @@ function Session({ page, initial }: Props) {
           Calculate
         </Button>
       </div>
+      <select
+        aria-label="Puzzle source"
+        value={source}
+        onChange={(e) => void setPack(band, motif, e.target.value as Origin | '')}
+      >
+        <option value="">Lichess puzzles and real games</option>
+        <option value="lichess">Lichess puzzles</option>
+        <option value="game">Real games</option>
+      </select>
       <div className="row filters">
         <select
           aria-label="Puzzle difficulty"
@@ -148,7 +162,7 @@ function Session({ page, initial }: Props) {
         </select>
       </div>
       <span className="meta">
-        Lichess · {(counts?.total ?? catalog.length).toLocaleString()} positions ·{' '}
+        {(counts?.total ?? catalog.length).toLocaleString()} positions ·{' '}
         {(counts?.unseen ?? catalog.filter((p) => !seen.includes(p.id)).length).toLocaleString()} unseen
       </span>
     </section>
@@ -157,7 +171,7 @@ function Session({ page, initial }: Props) {
     return (
       <div className="stack">
         {filters}
-        <p>There are no puzzles in this combination. Choose another theme or difficulty.</p>
+        <p>There are no puzzles in this combination. Choose another source, theme or difficulty.</p>
       </div>
     )
   const study = (
