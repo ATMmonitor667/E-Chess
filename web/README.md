@@ -41,7 +41,7 @@ The interface uses local shadcn/ui components, Tailwind CSS and original SVG art
 
 Click or drag pieces, or enter SAN such as `Nf3`, `O-O` or `c8=Q`. Coordinate notation also works. Right-click squares to mark threats. Every move is judged as soon as it is played. Typed moves are judged when you press Enter. Tactics practice plays the reference reply automatically. Calculate mode adds another candidate, a predicted line and optional visualization. It is checked when you choose the evaluation of the final position.
 
-**Tactics racer** gives you puzzles that get harder until time runs out or you miss three. It starts at rating 400 and rises 40 per solve. It uses Lichess puzzles only. Best scores stay in this browser, apart from training progress.
+**Tactics racer** gives you puzzles that get harder until time runs out or you miss three. It starts at rating 400, adds 40 per solve and levels off at 2800. It uses Lichess puzzles only. Best scores stay in this browser, apart from training progress.
 
 Openings cover 17 lines: three Vienna lines, three replies each to the Sicilian and the French and two to the Caro-Kann for White, and six Caro-Kann lines for Black. **Learn** explains every move, the plans of both sides and why common mistakes fail. **Drill** plays the opponent's moves and judges yours at once. **Explore** is a free board that names the position and shows your repertoire move in it.
 

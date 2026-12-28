@@ -5,7 +5,7 @@ Written 2026-12-27 against commit `29f39d9` plus the uncommitted work then in `w
 - [TICKETS.md](TICKETS.md): every ticket, with files, steps and what done looks like
 - [MERGE-WAVE-1.md](MERGE-WAVE-1.md), [MERGE-WAVE-2.md](MERGE-WAVE-2.md), [MERGE-WAVE-3.md](MERGE-WAVE-3.md): merge order and what to watch for
 
-**Status:** waves 1 and 2 are merged into `claude/project-thread-sgb5t1`. Gates D0 and G1 are met. Wave 3 is next. The sections below describe the starting point and were not rewritten.
+**Status:** all three waves are merged into `claude/project-thread-sgb5t1`. The sections below describe the starting point and were not rewritten.
 
 ## What is being built
 
